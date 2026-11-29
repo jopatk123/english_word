@@ -1,51 +1,42 @@
-import fs from 'fs/promises';
-import path from 'path';
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import logger from '../utils/logger.js';
-import { getUserImageDir, getWordImagePath, WORD_IMAGE } from '../utils/wordImage.js';
+import { getUserImageDir, getWordImagePath } from '../utils/wordImage.js';
 
-export async function saveWordImageFile(userId, wordId, buffer) {
-  const filePath = getWordImagePath(userId, wordId);
-  const tmpPath = `${filePath}.tmp`;
+const wordImageDir = (userId, wordId) => path.join(getUserImageDir(userId), String(wordId));
+
+export function resolveWordImageFile(userId, wordId, fileKey) {
+  return fileKey
+    ? path.join(wordImageDir(userId, wordId), `${fileKey}.jpg`)
+    : getWordImagePath(userId, wordId);
+}
+
+export async function saveWordImageFile(userId, wordId, fileKey, buffer) {
+  const filePath = resolveWordImageFile(userId, wordId, fileKey);
   await fs.mkdir(path.dirname(filePath), { recursive: true });
-  await fs.writeFile(tmpPath, buffer);
-  await fs.rename(tmpPath, filePath);
-  return filePath;
+  // Each revision has its own path and is published by the database after the write succeeds.
+  await fs.writeFile(filePath, buffer, { flag: 'wx' });
+}
+
+async function removePath(target, context, options = {}) {
+  try {
+    await fs.rm(target, { ...options, force: true });
+  } catch (err) {
+    logger.warn('word-image-cleanup-failed', { ...context, message: err.message });
+  }
+}
+
+export async function removeWordImageRevision(userId, wordId, fileKey) {
+  await removePath(resolveWordImageFile(userId, wordId, fileKey), { userId, wordId });
 }
 
 export async function removeWordImageFile(userId, wordId) {
-  const filePath = getWordImagePath(userId, wordId);
-  try {
-    await fs.unlink(filePath);
-  } catch (err) {
-    if (err?.code !== 'ENOENT') {
-      logger.warn('word-image-unlink-failed', { userId, wordId, message: err.message });
-    }
-  }
-
-  const userDir = getUserImageDir(userId);
-  try {
-    await fs.rmdir(userDir);
-  } catch {
-    // 目录非空或不存在时忽略
-  }
+  await Promise.all([
+    removeWordImageRevision(userId, wordId, null),
+    removePath(wordImageDir(userId, wordId), { userId, wordId }, { recursive: true }),
+  ]);
 }
 
 export async function removeUserWordImages(userId) {
-  const userDir = getUserImageDir(userId);
-  try {
-    await fs.rm(userDir, { recursive: true, force: true });
-  } catch (err) {
-    logger.warn('word-image-user-dir-cleanup-failed', { userId, message: err.message });
-  }
+  await removePath(getUserImageDir(userId), { userId }, { recursive: true });
 }
-
-export async function wordImageFileExists(userId, wordId) {
-  try {
-    await fs.access(getWordImagePath(userId, wordId));
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export { WORD_IMAGE, getWordImagePath };

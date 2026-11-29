@@ -90,6 +90,23 @@ describe('wordImageCache', () => {
     expect(getWordImageBlobMock).toHaveBeenCalledTimes(2);
   });
 
+  it('同一单词按图片 ID 缓存，更新时清除该词的各张图片', async () => {
+    getWordImageBlobMock.mockResolvedValueOnce(jpeg('one')).mockResolvedValueOnce(jpeg('two'));
+    const one = await getCachedWordImageBlob(11, 'one');
+    const two = await getCachedWordImageBlob(11, 'two');
+    expect(two).not.toBe(one);
+    expect(await getCachedWordImageBlob(11, 'one')).toBe(one);
+    expect(getWordImageBlobMock.mock.calls).toEqual([
+      [11, { imageId: 'one' }],
+      [11, { imageId: 'two' }],
+    ]);
+
+    invalidateWordImageCache(11);
+    getWordImageBlobMock.mockResolvedValue(jpeg('fresh'));
+    expect(await getCachedWordImageBlob(11, 'one')).not.toBe(one);
+    expect(await getCachedWordImageBlob(11, 'two')).not.toBe(two);
+  });
+
   it('失效后晚到的旧请求不会写回缓存，也不会清掉新的在途请求', async () => {
     let resolveOld;
     let resolveNew;

@@ -3,6 +3,8 @@ import { runMigrations } from '../migrations.js';
 import User from './User.js';
 import Root from './Root.js';
 import Word from './Word.js';
+import WordImage from './WordImage.js';
+import WordImageUpload from './WordImageUpload.js';
 import WordRoot from './WordRoot.js';
 import Example from './Example.js';
 import WordReview from './WordReview.js';
@@ -22,6 +24,9 @@ Root.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
 // 用户 -> 单词 (一对多)
 User.hasMany(Word, { foreignKey: 'user_id', as: 'words', onDelete: 'CASCADE' });
 Word.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
+
+Word.hasMany(WordImage, { foreignKey: 'wordId', as: 'images', onDelete: 'CASCADE' });
+Word.hasMany(WordImageUpload, { foreignKey: 'wordId', onDelete: 'CASCADE' });
 
 // 词根 <-> 单词 (多对多，通过 word_roots 关联表)
 Word.belongsToMany(Root, {
@@ -140,6 +145,8 @@ export {
   User,
   Root,
   Word,
+  WordImage,
+  WordImageUpload,
   WordRoot,
   Example,
   WordReview,

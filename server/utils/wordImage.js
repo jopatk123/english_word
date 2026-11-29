@@ -4,6 +4,7 @@ import sharp from 'sharp';
 import { getDbPath } from './env.js';
 
 export const WORD_IMAGE = {
+  MAX_PER_WORD: 5,
   MIN_SHORT_SIDE: 640,
   MAX_LONG_SIDE: 1600,
   MIN_ASPECT: 0.5,
@@ -65,13 +66,13 @@ export function getWordImagePath(userId, wordId) {
   );
 }
 
-export function buildDownloadName(wordName) {
+export function buildDownloadName(wordName, imageNumber) {
   const base = String(wordName || 'word')
     .toLowerCase()
     .replace(/[^a-z0-9_-]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 60);
-  return `${base || 'word'}-memory.jpg`;
+  return `${base || 'word'}-memory${imageNumber ? `-${imageNumber}` : ''}.jpg`;
 }
 
 export function validateImageMetrics(width, height) {
@@ -162,7 +163,12 @@ export async function processWordImage(inputBuffer) {
       quality >= WORD_IMAGE.MIN_QUALITY;
       quality -= WORD_IMAGE.QUALITY_STEP
     ) {
-      const buffer = await encodeJpeg(inputBuffer, width, height, quality);
+      let buffer;
+      try {
+        buffer = await encodeJpeg(inputBuffer, width, height, quality);
+      } catch {
+        throw new WordImageError('无法解码图片内容，请重新导出后上传');
+      }
       if (buffer.length <= WORD_IMAGE.MAX_BYTES) {
         return { buffer, width, height, bytes: buffer.length, quality };
       }

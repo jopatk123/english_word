@@ -180,7 +180,7 @@
 }
 
 .word-image-frame.is-detail .word-memory-image {
-  max-width: 480px;
+  max-width: min(100%, 480px);
   max-height: 320px;
 }
 
@@ -334,4 +334,61 @@
   .page-actions .el-button {
     margin-left: 0 !important;
   }
+}
+
+.word-image-manager-header h4 span {
+  margin-left: 0.4em;
+  color: #737784;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.word-image-thumbnails {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin: 0 0 14px;
+}
+
+.word-image-thumbnails button {
+  width: 68px;
+  height: 52px;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  padding: 2px;
+  background: #f4f4f5;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.word-image-thumbnails button[aria-pressed='true'] {
+  border-color: var(--el-color-primary);
+}
+
+.word-image-frame.is-thumbnail {
+  margin: 0;
+  height: 100%;
+}
+
+.is-thumbnail .word-memory-image {
+  width: 100%;
+  height: 100%;
+  border-radius: 4px;
+  object-fit: cover;
+}
+
+.is-thumbnail .word-image-status {
+  padding: 4px;
+  font-size: 9px;
+  overflow: hidden;
+}
+
+.word-image-failures {
+  color: var(--el-color-danger-dark-2);
+  overflow-wrap: anywhere;
+}
+
+.word-image-limit {
+  margin-top: 8px;
 }

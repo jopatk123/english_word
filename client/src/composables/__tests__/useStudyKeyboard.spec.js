@@ -96,6 +96,21 @@ describe('flashcard 模式', () => {
     expect(flipCard).toHaveBeenCalledTimes(1);
   });
 
+  it('焦点在助记图圆点时，保留按钮的空格和回车动作', () => {
+    const { deps, flipCard } = makeDefaultDeps();
+    const { handleKeyDown } = useStudyKeyboard(deps);
+    const switcher = document.createElement('div');
+    switcher.className = 'word-image-switcher';
+    const button = switcher.appendChild(document.createElement('button'));
+
+    for (const code of ['Space', 'Enter']) {
+      const event = { ...makeEvent(code), target: button };
+      handleKeyDown(event);
+      expect(event.preventDefault).not.toHaveBeenCalled();
+    }
+    expect(flipCard).not.toHaveBeenCalled();
+  });
+
   it('showAnswer=true 时 Space 重播单词及全部例句', () => {
     const { deps, replayCard } = makeDefaultDeps({ studyMode: ref('flashcard') });
     deps.currentCard.value = {

@@ -108,7 +108,7 @@ export async function buildVocabularyAudit(userId, query = {}) {
       limit: sampleLimit,
     }),
     countAndSample(Word, {
-      where: { userId, imageExt: null },
+      where: { userId, imageExt: null, imageCount: 0 },
       order: [['create_time', 'DESC']],
       limit: sampleLimit,
     }),

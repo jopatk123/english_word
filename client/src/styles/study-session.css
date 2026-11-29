@@ -406,6 +406,8 @@
 .word-image-frame.is-study {
   margin: 2px 0 6px;
   width: 100%;
+  flex-direction: column;
+  align-items: center;
 }
 
 .word-image-frame.is-study .word-memory-image {
@@ -1124,4 +1126,41 @@
   .progress-text {
     font-size: 12px;
   }
+}
+
+.is-study .word-image-switcher {
+  display: flex;
+  justify-content: center;
+  gap: 3px;
+}
+
+.is-study .word-image-switcher button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 36px;
+  border: 0;
+  border-radius: 8px;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.is-study .word-image-switcher button::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #a1a7b7;
+}
+
+.is-study .word-image-switcher button[aria-pressed='true']::before {
+  width: 18px;
+  background: var(--el-color-primary);
+}
+
+.is-study .word-image-switcher button:focus-visible,
+.word-image-thumbnails button:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 1px;
 }

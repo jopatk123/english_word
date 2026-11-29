@@ -45,9 +45,12 @@ export function buildOrphanRootPredicate(userId, maxWordCount) {
 
 export function applyHasImageFilter(where, hasImage) {
   if (hasImage === true) {
-    where.imageExt = { [Op.ne]: null };
+    pushWhereAnd(where, {
+      [Op.or]: [{ imageCount: { [Op.gt]: 0 } }, { imageExt: { [Op.ne]: null } }],
+    });
   } else if (hasImage === false) {
     where.imageExt = null;
+    where.imageCount = 0;
   }
 }
 

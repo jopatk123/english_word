@@ -39,6 +39,8 @@ export function useStudyKeyboard({
   function handleKeyDown(e) {
     if (!modeSelected.value || finished.value || !currentCard.value) return;
 
+    if (e.target?.closest?.('.word-image-switcher')) return;
+
     const inInput = e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA';
 
     // ── 闪卡模式 ────────────────────────────────────────────────

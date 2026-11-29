@@ -1,6 +1,6 @@
 import { getWordImageBlob } from '../api/index.js';
 
-/** 同时只保留当前卡 + 下一张图，避免复习队列把 blob 堆在内存里。 */
+/** 只缓存最近使用的两张图，限制长复习会话中的 Blob 内存占用。 */
 const MAX_CACHED_BLOBS = 2;
 
 /** 缓存条目过期时间：长会话期间他处（如其他标签页）替换图片后，过期即可重新拉取。 */
@@ -8,20 +8,15 @@ export const WORD_IMAGE_CACHE_TTL_MS = 5 * 60 * 1000;
 
 const blobs = new Map();
 const inflight = new Map();
-const generations = new Map();
-
-function bumpGeneration(wordId) {
-  generations.set(wordId, (generations.get(wordId) || 0) + 1);
-}
 
 function toWordId(wordId) {
   const id = Number(wordId);
   return Number.isInteger(id) && id > 0 ? id : null;
 }
 
-function rememberBlob(wordId, blob) {
-  if (blobs.has(wordId)) blobs.delete(wordId);
-  blobs.set(wordId, { blob, cachedAt: Date.now() });
+function rememberBlob(key, blob) {
+  if (blobs.has(key)) blobs.delete(key);
+  blobs.set(key, { blob, cachedAt: Date.now() });
   while (blobs.size > MAX_CACHED_BLOBS) {
     const oldest = blobs.keys().next().value;
     blobs.delete(oldest);
@@ -29,11 +24,11 @@ function rememberBlob(wordId, blob) {
 }
 
 /** 返回未过期的缓存条目；过期条目就地移除并返回 null。 */
-function getFreshEntry(wordId) {
-  const entry = blobs.get(wordId);
+function getFreshEntry(key) {
+  const entry = blobs.get(key);
   if (!entry) return null;
   if (Date.now() - entry.cachedAt > WORD_IMAGE_CACHE_TTL_MS) {
-    blobs.delete(wordId);
+    blobs.delete(key);
     return null;
   }
   return entry;
@@ -48,7 +43,7 @@ function cardWordId(record) {
 }
 
 function cardHasImage(record) {
-  return Boolean(record?.word?.hasImage) && cardWordId(record);
+  return Boolean(record?.word?.hasImage) && !(record.word.imageCount > 1) && cardWordId(record);
 }
 
 export function findNextWordImageId(queue, currentIndex) {
@@ -65,51 +60,55 @@ export function findNextWordImageId(queue, currentIndex) {
 export function invalidateWordImageCache(wordId) {
   const id = toWordId(wordId);
   if (!id) return;
-  blobs.delete(id);
-  inflight.delete(id);
-  bumpGeneration(id);
+  const prefix = `${id}:`;
+  for (const key of blobs.keys()) {
+    if (key.startsWith(prefix)) blobs.delete(key);
+  }
+  for (const key of inflight.keys()) {
+    if (key.startsWith(prefix)) inflight.delete(key);
+  }
 }
 
 export function clearWordImageCache() {
   blobs.clear();
   inflight.clear();
-  generations.clear();
 }
 
-export async function getCachedWordImageBlob(wordId) {
+export async function getCachedWordImageBlob(wordId, imageId) {
   const id = toWordId(wordId);
   if (!id) {
     throw new Error('加载记忆图片失败');
   }
-  const entry = getFreshEntry(id);
+  const key = `${id}:${imageId ?? ''}`;
+  const entry = getFreshEntry(key);
   if (entry) {
     // 命中缓存时重新插入以续期 LRU 顺序（TTL 以取图时间戳为准，不因命中刷新）
-    blobs.delete(id);
-    blobs.set(id, entry);
+    blobs.delete(key);
+    blobs.set(key, entry);
     return entry.blob;
   }
-  if (inflight.has(id)) {
-    return inflight.get(id);
+  if (inflight.has(key)) {
+    return inflight.get(key);
   }
 
-  const generation = generations.get(id) || 0;
-  const request = getWordImageBlob(id)
+  const fetchBlob = imageId ? getWordImageBlob(id, { imageId }) : getWordImageBlob(id);
+  const request = fetchBlob
     .then((blob) => {
       if (isJsonBlob(blob)) {
         throw new Error('加载记忆图片失败');
       }
-      if ((generations.get(id) || 0) === generation) {
-        rememberBlob(id, blob);
+      if (inflight.get(key) === request) {
+        rememberBlob(key, blob);
       }
       return blob;
     })
     .finally(() => {
-      if (inflight.get(id) === request) {
-        inflight.delete(id);
+      if (inflight.get(key) === request) {
+        inflight.delete(key);
       }
     });
 
-  inflight.set(id, request);
+  inflight.set(key, request);
   return request;
 }
 

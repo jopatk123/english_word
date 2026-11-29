@@ -83,18 +83,27 @@ export const updateWord = (id, data) => api.put(`/words/${id}`, data);
 export const deleteWord = (id) => api.delete(`/words/${id}`);
 export const moveWord = (id, fromRootId, toRootId) =>
   api.put(`/words/${id}/move`, { fromRootId, toRootId });
-export const uploadWordImage = (id, file) => {
+export const getWordImages = (id) => api.get(`/words/${id}/images`);
+export const appendWordImages = (id, files, key) => {
+  const form = new FormData();
+  for (const file of files) form.append('images', file);
+  return api.post(`/words/${id}/images`, form, {
+    timeout: 60000,
+    headers: { 'Idempotency-Key': key },
+  });
+};
+export const replaceWordImage = (id, imageId, file) => {
   const form = new FormData();
   form.append('image', file);
-  return api.post(`/words/${id}/image`, form, { timeout: 60000 });
+  return api.put(`/words/${id}/images/${imageId}`, form, { timeout: 60000 });
 };
 export const getWordImageBlob = (id, options = {}) =>
-  api.get(`/words/${id}/image`, {
+  api.get(options.imageId ? `/words/${id}/images/${options.imageId}` : `/words/${id}/image`, {
     responseType: 'blob',
     params: options.download ? { download: 1 } : undefined,
     timeout: 30000,
   });
-export const deleteWordImage = (id) => api.delete(`/words/${id}/image`);
+export const deleteWordImage = (id, imageId) => api.delete(`/words/${id}/images/${imageId}`);
 
 // ========== 例句 API ==========
 export const getExamples = (params) => api.get('/examples', { params });

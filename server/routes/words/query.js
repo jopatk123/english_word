@@ -92,6 +92,8 @@ router.get('/', async (req, res) => {
     const minExamples = parseOptionalInt(req.query.minExamples);
     const maxExamples = parseOptionalInt(req.query.maxExamples);
     const hasImage = parseOptionalBool(req.query.hasImage);
+    const maxImagesInput = req.query.maxImages;
+    const maxImages = maxImagesInput === undefined ? undefined : Number(maxImagesInput);
     const onlyDefaultRoot = parseOptionalBool(req.query.onlyDefaultRoot) === true;
 
     if (status && !WORD_REVIEW_STATUSES.has(status)) {
@@ -105,7 +107,20 @@ router.get('/', async (req, res) => {
       userId: req.userId,
       ...buildKeywordSearch(keyword, ['name', 'meaning']),
     };
+    if (
+      maxImages !== undefined &&
+      (typeof maxImagesInput !== 'string' ||
+        !/^\d+$/.test(maxImagesInput) ||
+        !Number.isSafeInteger(maxImages))
+    ) {
+      return error(res, 'maxImages 必须是非负整数', 400);
+    }
     applyHasImageFilter(where, hasImage);
+    if (maxImages === 0) {
+      applyHasImageFilter(where, false);
+    } else if (maxImages !== undefined) {
+      pushWhereAnd(where, { imageCount: { [Op.lte]: maxImages } });
+    }
     pushWhereAnd(where, buildExampleCountPredicate(minExamples, maxExamples));
 
     if (onlyDefaultRoot) {
@@ -130,7 +145,10 @@ router.get('/', async (req, res) => {
             [fn('LOWER', col('Word.name')), 'ASC'],
             ['id', 'ASC'],
           ]
-        : [['create_time', 'DESC']],
+        : [
+            ['create_time', 'DESC'],
+            ['id', 'DESC'],
+          ],
     };
     if (limit > 0) {
       queryOpts.limit = limit;

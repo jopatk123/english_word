@@ -1,4 +1,5 @@
 export const WORD_IMAGE = {
+  MAX_PER_WORD: 5,
   MIN_SHORT_SIDE: 640,
   MAX_LONG_SIDE: 1600,
   MIN_ASPECT: 0.5,
@@ -41,11 +42,11 @@ export function validateImageMetrics(width, height) {
   return { ok: true, message: '' };
 }
 
-export function buildWordImageDownloadName(wordName) {
+export function buildWordImageDownloadName(wordName, imageNumber) {
   const base = String(wordName || 'word')
     .toLowerCase()
     .replace(/[^a-z0-9_-]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 60);
-  return `${base || 'word'}-memory.jpg`;
+  return `${base || 'word'}-memory${imageNumber ? `-${imageNumber}` : ''}.jpg`;
 }

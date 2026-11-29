@@ -132,13 +132,14 @@
 </template>
 
 <script setup>
-  import { computed, unref } from 'vue';
+  import { computed, unref, provide } from 'vue';
   import { useStudySession } from '../composables/useStudySession.js';
   import { useVisualViewportInset } from '../composables/useVisualViewportInset.js';
   import ModeSelect from '../components/study/ModeSelect.vue';
   import SessionProgress from '../components/study/SessionProgress.vue';
   import SessionComplete from '../components/study/SessionComplete.vue';
   import FlashcardMode from '../components/study/FlashcardMode.vue';
+  import { STUDY_WORD_IMAGES } from '../composables/useStudyWordImages.js';
   import ChoiceMode from '../components/study/ChoiceMode.vue';
   import SpellingMode from '../components/study/SpellingMode.vue';
   import ListeningMode from '../components/study/ListeningMode.vue';
@@ -191,6 +192,8 @@
   } = useStudySession();
 
   const keyboardInset = useVisualViewportInset();
+
+  provide(STUDY_WORD_IMAGES, { currentIndex, previousDefaults: new Map() });
 
   const showSessionProgress = computed(() =>
     Boolean(unref(modeSelected) && unref(currentCard) && !unref(finished) && unref(queue)?.length)

@@ -42,10 +42,10 @@
       <p v-if="word?.remark" class="remark-text">备注：{{ word.remark }}</p>
       <WordImageManager
         v-if="word"
+        :key="word.id"
         :word-id="word.id"
         :word-name="word.name"
-        :has-image="Boolean(word.hasImage)"
-        @update:has-image="word.hasImage = $event"
+        @update:images="updateImageCount"
       />
     </el-card>
 
@@ -261,6 +261,12 @@
     setSelectedDeleteRootIdForTest,
     setWordFormForTest,
   } = useWordDetail(wordId);
+
+  function updateImageCount(imageCount) {
+    if (!word.value) return;
+    word.value.imageCount = imageCount;
+    word.value.hasImage = imageCount > 0;
+  }
 
   const previousRoute = computed(() => getRouteSource(route.fullPath));
   const previousRoot = computed(() => {

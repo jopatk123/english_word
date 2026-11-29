@@ -1,4 +1,4 @@
-import { ref, watch, onUnmounted } from 'vue';
+import { ref, watch, onUnmounted, toValue } from 'vue';
 import { getCachedWordImageBlob } from '../utils/wordImageCache.js';
 
 export async function readApiErrorMessage(err, fallback = '操作失败') {
@@ -14,7 +14,7 @@ export async function readApiErrorMessage(err, fallback = '操作失败') {
   return data?.msg || err?.message || fallback;
 }
 
-export function useWordImage(wordIdRef, hasImageRef) {
+export function useWordImage(wordIdRef, hasImageRef, imageIdRef = () => undefined) {
   const objectUrl = ref('');
   const loading = ref(false);
   const loadError = ref('');
@@ -31,8 +31,8 @@ export function useWordImage(wordIdRef, hasImageRef) {
 
   const load = async () => {
     const seq = ++loadSeq;
-    const wordId = typeof wordIdRef === 'function' ? wordIdRef() : wordIdRef.value;
-    const hasImage = typeof hasImageRef === 'function' ? hasImageRef() : hasImageRef.value;
+    const wordId = toValue(wordIdRef);
+    const hasImage = toValue(hasImageRef);
     revoke();
     loadError.value = '';
     if (!wordId || !hasImage) {
@@ -42,7 +42,7 @@ export function useWordImage(wordIdRef, hasImageRef) {
 
     loading.value = true;
     try {
-      const blob = await getCachedWordImageBlob(wordId);
+      const blob = await getCachedWordImageBlob(wordId, toValue(imageIdRef));
       if (seq !== loadSeq) return;
       objectUrl.value = URL.createObjectURL(blob);
     } catch (err) {
@@ -57,7 +57,7 @@ export function useWordImage(wordIdRef, hasImageRef) {
   };
 
   watch(
-    [wordIdRef, hasImageRef],
+    [wordIdRef, hasImageRef, imageIdRef],
     () => {
       void load();
     },

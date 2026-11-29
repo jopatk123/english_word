@@ -6,7 +6,7 @@
 
 - 用户注册、登录与多用户数据隔离
 - 词根、单词、例句的增删改查，自动维护“未分类”默认词根
-- 单词记忆图片：每个单词可上传一张助记图，详情页可替换/下载，闪卡翻牌后与自动朗读中展示
+- 单词记忆图片：每个单词最多 5 张，详情页可批量追加、逐张替换/下载/删除。复习时随机显示一张，点击图片下方的圆点切换
 - 首页搜索，支持按词根/单词名称和含义模糊匹配，单词结果可自动朗读
 - 背单词系统：今日到期、超期、学习中、已掌握、继续学习等视图与学习报表。默认「待复习」队列见下方选词规则
 - 短文阅读：手动粘贴或 AI 生成英文短文，点词查义，逐句听读，读完后按固定间隔安排重读。详见下方短文重读规则
@@ -294,28 +294,38 @@ curl -H "Authorization: Bearer ewt_your_token" \
   http://localhost:3010/api/examples/bulk
 ```
 
-`GET /api/words` 额外支持 `minExamples`、`maxExamples`、`onlyDefaultRoot`、`hasImage`、`status`（`new|learning|review|known`）、`scope=learning`（非已掌握）。列表项在原有 `exampleCount` 之外会带 `status`。`GET /api/roots` 额外支持 `orphan` / `maxWordCount`、`excludeDefault`。`GET /api/vocabulary/audit` 的 `lemmaCheck=0` 可跳过「例句是否包含词条」软检查。`POST /api/examples/bulk` 一次最多 100 条，响应为 `{ created, skipped, errors }`。
+`GET /api/words` 额外支持 `minExamples`、`maxExamples`、`onlyDefaultRoot`、`hasImage`、`maxImages`（图片张数上限，含等于）、`status`（`new|learning|review|known`）、`scope=learning`（非已掌握）。列表项带 `exampleCount`、`status`、`imageCount` 和 `hasImage`。`GET /api/roots` 额外支持 `orphan` / `maxWordCount`、`excludeDefault`。`GET /api/vocabulary/audit` 的 `lemmaCheck=0` 可跳过「例句是否包含词条」软检查。`POST /api/examples/bulk` 一次最多 100 条，响应为 `{ created, skipped, errors }`。
 
-单词记忆图片接口同样接受登录 JWT 或 API Token：
+### Agent 补图
+
+图片接口接受登录 JWT 或 `ewt_` API Token。将 Token 放到 `WORD_API_TOKEN` 环境变量，下面以本地服务为例。
 
 ```bash
-# 上传或替换（服务端会压缩到 300KB 以内，并优先保留分辨率）
-curl -H "Authorization: Bearer ewt_your_token" \
-  -F "image=@./apple.png" \
-  http://localhost:3010/api/words/123/image
+api="http://localhost:3010/api"
 
-# 查看（浏览器/预览）
-curl -H "Authorization: Bearer ewt_your_token" \
-  -o apple-memory.jpg \
-  http://localhost:3010/api/words/123/image
+# 1. 找出还没有两张图的单词；返回列表含 id、imageCount
+curl -fsS -H "Authorization: Bearer $WORD_API_TOKEN" \
+  "$api/words?maxImages=1&limit=50"
 
-# 下载
-curl -H "Authorization: Bearer ewt_your_token" \
-  -OJ \
-  "http://localhost:3010/api/words/123/image?download=1"
+# 2. 给单词 123 追加图片；超时后用原样文件和同一个请求标识重试
+curl -fsS -H "Authorization: Bearer $WORD_API_TOKEN" \
+  -H "Idempotency-Key: gallery-123-20261129-a" \
+  -F "images=@./apple-fruit.jpg" \
+  -F "images=@./apple-tree.png" \
+  "$api/words/123/images"
+
+# 3. 查看该词当前图片列表和张数
+curl -fsS -H "Authorization: Bearer $WORD_API_TOKEN" \
+  "$api/words/123/images"
 ```
 
-图片限制：最短边 ≥ 640px，最长边规范到 1600px，宽高比 1:2～2:1，入库后单张严格 ≤ 300KB。详情页会提示推荐分辨率（1280×800 或 1280×720）。
+- `GET /words/:id/images` 返回 `{ images, imageCount, hasImage, maxImages }`。图片包含稳定的 `id` 和宽、高、字节数，旧图的尺寸与字节数可能为 `null`。
+- `POST /words/:id/images` 使用同名 multipart 字段 `images` 追加，每次最多传 5 张。响应额外包含按上传顺序排列的 `results`，每项带从 0 开始的 `index` 和 `filename`。成功项为 `status: "created"`，包含 `image.id`。图片格式、尺寸或容量校验失败时，该项为 `status: "failed"`，包含 `error.code` 和 `error.message`。multipart 格式错误、文件数超限或单个原始文件超过 5 MB 时，请求返回 HTTP 400。
+- 每次逻辑上传使用独立的 `Idempotency-Key`。同一个词在 24 小时内用相同的文件名、顺序和文件内容重试，会返回原结果。同一标识配不同内容返回 HTTP 409。只重试失败项时用新的标识。以 `GET` 返回的图片列表核验当前状态。
+- `GET /words/:id/images/:imageId` 读取图片，附 `?download=1` 可下载。`PUT` 用 multipart 字段 `image` 替换指定图片，保留 ID 和位置。`DELETE` 删除该图片。
+- 旧版 `/words/:id/image` 继续支持 `GET`、`POST` 和 `DELETE`，目标是当前第一张。没有图片时，`POST` 建立首图。旧图升级后自动显示在图库第一张。
+
+每词最多存 5 张，单张入库后不超过 300 KB。继续支持 JPEG、PNG 和 WebP，最短边至少 640 px，最长边规范到 1600 px，宽高比 1:2～2:1。备份时一起保留 SQLite 数据库和 `UPLOAD_DIR`。
 
 ### 模型自动获取
 

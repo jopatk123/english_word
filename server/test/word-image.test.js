@@ -3,15 +3,21 @@
  * JWT 与 API Token 均可访问；压缩后体积严格 ≤ 300KB。
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import fs from 'fs/promises';
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import request from 'supertest';
 import sharp from 'sharp';
-import { initDB, User, Root, Word, WordRoot } from '../models/index.js';
+import { initDB, User, Root, Word, WordImage, WordImageUpload, WordRoot } from '../models/index.js';
 import { createApp } from '../app.js';
 import { generateToken } from '../middleware/auth.js';
 import { createToken } from '../services/api-tokens.js';
 import { getWordImagePath, WORD_IMAGE } from '../utils/wordImage.js';
-import { removeUserWordImages } from '../services/word-image-store.js';
+import { removeUserWordImages, resolveWordImageFile } from '../services/word-image-store.js';
+
+async function storedPaths(wordId) {
+  const images = await WordImage.findAll({ where: { wordId } });
+  return images.map(({ fileKey }) => resolveWordImageFile(user.id, wordId, fileKey));
+}
 
 const suf = () => Date.now() + Math.random().toString(36).slice(2, 6);
 const auth = (token) => ({ Authorization: `Bearer ${token}` });
@@ -63,7 +69,8 @@ describe('单词记忆图片', () => {
     expect(res.body.data.bytes).toBeLessThanOrEqual(WORD_IMAGE.MAX_BYTES);
     expect(res.body.msg).toMatch(/已保存/);
 
-    const stored = await fs.readFile(getWordImagePath(user.id, word.id));
+    const [filename] = await storedPaths(word.id);
+    const stored = await fs.readFile(filename);
     expect(stored.length).toBeLessThanOrEqual(WORD_IMAGE.MAX_BYTES);
 
     const detail = await request(app).get(`/api/words/${word.id}`).set(auth(jwtToken));
@@ -114,7 +121,7 @@ describe('单词记忆图片', () => {
   });
 
   it('删除图片后详情 hasImage 为 false，文件被清掉', async () => {
-    const filePath = getWordImagePath(user.id, word.id);
+    const [filePath] = await storedPaths(word.id);
     const res = await request(app).delete(`/api/words/${word.id}/image`).set(auth(jwtToken));
     expect(res.status).toBe(200);
     expect(res.body.data.hasImage).toBe(false);
@@ -131,7 +138,7 @@ describe('单词记忆图片', () => {
       .post(`/api/words/${word.id}/image`)
       .set(auth(jwtToken))
       .attach('image', jpeg, { filename: 'memory.jpg', contentType: 'image/jpeg' });
-    const filePath = getWordImagePath(user.id, word.id);
+    const [filePath] = await storedPaths(word.id);
     await fs.access(filePath);
 
     const del = await request(app).delete(`/api/words/${word.id}`).set(auth(jwtToken));
@@ -158,7 +165,7 @@ describe('单词记忆图片', () => {
       .set(auth(jwtToken))
       .attach('image', jpeg, { filename: 'memory.jpg', contentType: 'image/jpeg' });
 
-    const filePath = getWordImagePath(user.id, orphanWord.id);
+    const [filePath] = await storedPaths(orphanWord.id);
     await fs.access(filePath);
 
     const del = await request(app).delete(`/api/roots/${root.id}`).set(auth(jwtToken));
@@ -166,5 +173,160 @@ describe('单词记忆图片', () => {
 
     expect(await Word.findByPk(orphanWord.id)).toBeNull();
     await expect(fs.access(filePath)).rejects.toThrow();
+  });
+});
+
+describe('多图与 Agent 接口', () => {
+  let entry;
+  let url;
+  let first;
+  let second;
+  let small;
+
+  beforeAll(async () => {
+    const root = await Root.create({ name: `gallery_${suf()}`, meaning: '图', userId: user.id });
+    entry = await Word.create({ name: `gallery${suf()}`, meaning: '图', userId: user.id });
+    await WordRoot.create({ wordId: entry.id, rootId: root.id });
+    url = `/api/words/${entry.id}/images`;
+    [first, second, small] = await Promise.all([
+      makeJpeg(800, 800),
+      makeJpeg(960, 720),
+      makeJpeg(140, 140),
+    ]);
+  });
+
+  it('沿用旧图片路径，追加后返回稳定的图片 ID；旧接口替换和删除首图', async () => {
+    await entry.update({ imageExt: 'jpg', imageCount: 1 });
+    const legacyFile = getWordImagePath(user.id, entry.id);
+    await fs.mkdir(path.dirname(legacyFile), { recursive: true });
+    await fs.writeFile(legacyFile, first);
+
+    const manifest = await request(app).get(url).set(auth(apiToken));
+    const [oldImage] = manifest.body.data.images;
+    expect(manifest.body.data.imageCount).toBe(1);
+    const preview = await request(app).get(`${url}/${oldImage.id}`).set(auth(apiToken));
+    expect(preview.body.equals(first)).toBe(true);
+
+    const append = await request(app)
+      .post(url)
+      .set(auth(apiToken))
+      .attach('images', second, 'new.jpg');
+    expect(append.status).toBe(200);
+    expect(append.body.data.imageCount).toBe(2);
+    expect(append.body.data.images[0].id).toBe(oldImage.id);
+    const secondId = append.body.data.images[1].id;
+    expect(append.body.data.results[0]).toMatchObject({
+      status: 'created',
+      image: { id: secondId },
+    });
+
+    const legacyUrl = `/api/words/${entry.id}/image`;
+    await request(app)
+      .post(legacyUrl)
+      .set(auth(apiToken))
+      .attach('image', second, 'replacement.jpg')
+      .expect(200);
+    const replaced = await request(app).get(url).set(auth(apiToken));
+    expect(replaced.body.data.images.map(({ id }) => id)).toEqual([oldImage.id, secondId]);
+    expect(replaced.body.data.images[0].width).toBe(960);
+    await expect(fs.access(legacyFile)).rejects.toMatchObject({ code: 'ENOENT' });
+
+    const deleted = await request(app).delete(legacyUrl).set(auth(apiToken));
+    expect(deleted.body.data.hasImage).toBe(true);
+    expect(
+      (await request(app).get(url).set(auth(apiToken))).body.data.images.map(({ id }) => id)
+    ).toEqual([secondId]);
+  });
+
+  it('逐张返回结果；相同请求并发重试仅保存一次，键与内容冲突返回 409', async () => {
+    const send = (image = first) =>
+      request(app)
+        .post(url)
+        .set(auth(apiToken))
+        .set('Idempotency-Key', 'gallery-batch')
+        .attach('images', image, 'good.jpg')
+        .attach('images', small, 'small.jpg')
+        .attach('images', first.subarray(0, first.length - 300), 'truncated.jpg');
+    const [one, two] = await Promise.all([send(), send()]);
+    expect(one.status).toBe(200);
+    expect(two.body).toEqual(one.body);
+    expect(one.body.data.imageCount).toBe(2);
+    expect(one.body.data.results).toMatchObject([
+      { index: 0, status: 'created', image: { width: 800 } },
+      { index: 1, status: 'failed', error: { code: 'invalid_image' } },
+      { index: 2, status: 'failed', error: { code: 'invalid_image' } },
+    ]);
+    expect((await request(app).get(url).set(auth(apiToken))).body.data.imageCount).toBe(2);
+    await send(second).expect(409);
+  });
+
+  it('不同请求并发追加也遵守上限，支持按张数筛选和逐张替换、删除', async () => {
+    const send = () =>
+      request(app)
+        .post(url)
+        .set(auth(apiToken))
+        .attach('images', first, 'first.jpg')
+        .attach('images', second, 'second.jpg');
+    const pair = await Promise.all([send(), send()]);
+    expect(pair.map((res) => res.status)).toEqual([200, 200]);
+    const statuses = pair.flatMap((res) => res.body.data.results.map(({ status }) => status));
+    expect(statuses.filter((status) => status === 'created')).toHaveLength(3);
+    const { body } = await request(app).get(url).set(auth(apiToken));
+    expect(body.data.imageCount).toBe(5);
+
+    const wordsUrl = `/api/words?keyword=${entry.name}`;
+    expect(
+      (await request(app).get(`${wordsUrl}&maxImages=1`).set(auth(apiToken))).body.data
+    ).toEqual([]);
+    const list = await request(app).get(`${wordsUrl}&maxImages=5&hasImage=1`).set(auth(apiToken));
+    expect(list.body.data).toMatchObject([{ id: entry.id, imageCount: 5, hasImage: true }]);
+    await request(app).get(`${wordsUrl}&maxImages=1.5`).set(auth(apiToken)).expect(400);
+
+    const image = body.data.images.at(-1);
+    const replaced = await request(app)
+      .put(`${url}/${image.id}`)
+      .set(auth(apiToken))
+      .attach('image', first, 'replacement.jpg')
+      .expect(200);
+    expect(replaced.body.data.image).toMatchObject({ id: image.id, width: 800 });
+    expect(replaced.body.data.imageCount).toBe(5);
+    const download = await request(app)
+      .get(`${url}/${image.id}?download=1`)
+      .set(auth(apiToken))
+      .expect(200);
+    expect(download.headers['content-disposition']).toMatch(/memory-5\.jpg/);
+
+    const removed = await request(app).delete(`${url}/${image.id}`).set(auth(apiToken)).expect(200);
+    expect(removed.body.data.imageCount).toBe(4);
+    await request(app).get(`${url}/${image.id}`).set(auth(apiToken)).expect(404);
+  });
+
+  it('按词归属隔离读写，删除单词同时清理所有文件和上传回执', async () => {
+    const other = await User.create({ username: `gallery_other_${suf()}`, password: 'x' });
+    const otherToken = generateToken(other);
+    const { body } = await request(app).get(url).set(auth(apiToken)).expect(200);
+    const imageUrl = `${url}/${body.data.images[0].id}`;
+    await request(app).get(url).set(auth(otherToken)).expect(404);
+    await request(app).get(imageUrl).set(auth(otherToken)).expect(404);
+    await request(app)
+      .post(url)
+      .set(auth(otherToken))
+      .attach('images', first, 'image.jpg')
+      .expect(404);
+    await request(app)
+      .put(imageUrl)
+      .set(auth(otherToken))
+      .attach('image', first, 'image.jpg')
+      .expect(404);
+    await request(app).delete(imageUrl).set(auth(otherToken)).expect(404);
+
+    const files = await storedPaths(entry.id);
+    expect(files).toHaveLength(4);
+    expect(await WordImageUpload.count({ where: { wordId: entry.id } })).toBe(1);
+    await request(app).delete(`/api/words/${entry.id}`).set(auth(jwtToken)).expect(200);
+    for (const file of files)
+      await expect(fs.access(file)).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(await WordImage.count({ where: { wordId: entry.id } })).toBe(0);
+    expect(await WordImageUpload.count({ where: { wordId: entry.id } })).toBe(0);
   });
 });

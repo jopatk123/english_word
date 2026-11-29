@@ -586,6 +586,25 @@ async function m023_passages_add_archived() {
   console.log('[migration] M023: passages.archived 已添加');
 }
 
+// M024：图库张数。旧图继续使用原文件路径，用户无需重新上传。
+async function m024_words_add_image_count() {
+  const info = await qi.describeTable('words').catch(() => ({}));
+  if (info.image_count || Object.keys(info).length === 0) return;
+
+  await sequelize.transaction(async (transaction) => {
+    await qi.addColumn(
+      'words',
+      'image_count',
+      { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+      { transaction }
+    );
+    await sequelize.query('UPDATE words SET image_count = 1 WHERE image_ext IS NOT NULL', {
+      transaction,
+    });
+  });
+  console.log('[migration] M024: words.image_count 已添加并回填');
+}
+
 /**
  * 按顺序执行所有迁移。每个迁移函数都是幂等的，可以安全重复运行。
  */
@@ -613,4 +632,5 @@ export async function runMigrations() {
   await m021_create_word_lookups();
   await m022_repair_foreign_keys_and_legacy_tables();
   await m023_passages_add_archived();
+  await m024_words_add_image_count();
 }

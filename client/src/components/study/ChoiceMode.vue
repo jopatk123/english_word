@@ -13,6 +13,7 @@
           v-if="card.word.hasImage"
           :word-id="card.word.id || card.wordId"
           :has-image="true"
+          :image-count="card.word.imageCount"
           :alt="`${card.word.name} 的记忆图片`"
           variant="study"
         />
