@@ -77,7 +77,7 @@
       快捷键：<kbd>空格</kbd> 翻牌并朗读单词与例句，翻牌后 <kbd>空格</kbd> 重播，<kbd>1</kbd>-<kbd
         >4</kbd
       >
-      评分
+      评分，<kbd>←</kbd>/<kbd>→</kbd> 切图
     </div>
   </div>
 </template>

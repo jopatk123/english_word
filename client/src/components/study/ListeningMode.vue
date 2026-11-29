@@ -75,7 +75,8 @@
       </div>
 
       <div class="keyboard-hint">
-        快捷键：<kbd>空格</kbd> 重播发音；<kbd>Enter</kbd> 确认/下一个
+        快捷键：<kbd>空格</kbd> 重播发音；<kbd>Enter</kbd> 确认/下一个；<kbd>←</kbd>/<kbd>→</kbd>
+        切图
       </div>
     </div>
   </div>

@@ -247,24 +247,24 @@
 
 /* 记忆图高度按模式区分：闪卡正面/自动朗读以图为主角，给足高度；
    闪卡背面和拼写/听力/选择题下方还有作答区，用 vh 上限兜底避免撑破同屏 */
-.flashcard-container.is-flip .flashcard:not(.flipped) .word-memory-image {
-  max-height: min(42vh, 460px);
+.flashcard-container.is-flip .flashcard:not(.flipped) {
+  --study-word-image-height: min(42vh, 460px);
 }
 
-.flashcard-container.is-flip .flashcard.flipped .word-memory-image {
-  max-height: min(26vh, 260px);
+.flashcard-container.is-flip .flashcard.flipped {
+  --study-word-image-height: min(26vh, 260px);
 }
 
-.auto-read-card .word-image-frame.is-study .word-memory-image {
-  max-height: min(34vh, 400px);
+.auto-read-card {
+  --study-word-image-height: min(34vh, 400px);
 }
 
-.choice-card .word-image-frame.is-study .word-memory-image {
-  max-height: min(30vh, 340px);
+.choice-card {
+  --study-word-image-height: min(30vh, 340px);
 }
 
-.spelling-card .word-image-frame.is-study .word-memory-image {
-  max-height: min(26vh, 280px);
+.spelling-card {
+  --study-word-image-height: min(26vh, 280px);
 }
 
 .flashcard-container .card-back {
@@ -410,9 +410,26 @@
   align-items: center;
 }
 
+.word-image-stage {
+  display: grid;
+  place-items: center;
+  width: 100%;
+}
+
+/* 多图使用同一块空间，横图、竖图和加载提示之间切换时卡片文字不会移位。 */
+.word-image-frame.is-study.has-gallery > :is(.word-image-stage, .word-image-status) {
+  min-height: var(--study-word-image-height, 120px);
+}
+
+.word-image-frame.is-study.has-gallery > .word-image-status {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+}
+
 .word-image-frame.is-study .word-memory-image {
   max-width: 100%;
-  max-height: 120px;
+  max-height: var(--study-word-image-height, 120px);
 }
 
 .card-remark {
@@ -1152,6 +1169,9 @@
   height: 8px;
   border-radius: 999px;
   background: #a1a7b7;
+  transition:
+    width 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.28s ease;
 }
 
 .is-study .word-image-switcher button[aria-pressed='true']::before {

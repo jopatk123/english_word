@@ -161,6 +161,16 @@ describe('flashcard 模式', () => {
     handleKeyDown(makeEvent('Space', ' ', 'INPUT'));
     expect(flipCard).not.toHaveBeenCalled();
   });
+
+  it('方向键不翻牌、不评分（切图由助记图组件处理）', () => {
+    const { deps, flipCard, submitRating } = makeDefaultDeps({ studyMode: ref('flashcard') });
+    deps.showAnswer.value = true;
+    const { handleKeyDown } = useStudyKeyboard(deps);
+    handleKeyDown(makeEvent('ArrowLeft', 'ArrowLeft'));
+    handleKeyDown(makeEvent('ArrowRight', 'ArrowRight'));
+    expect(flipCard).not.toHaveBeenCalled();
+    expect(submitRating).not.toHaveBeenCalled();
+  });
 });
 
 // ── 选择题模式 ────────────────────────────────────────────────

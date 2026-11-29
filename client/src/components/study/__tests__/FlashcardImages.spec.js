@@ -52,11 +52,16 @@ describe('闪卡助记图', () => {
     );
     expect(api.getWordImageBlob.mock.calls).toEqual([[1, { imageId: 'two' }]]);
 
+    const image = wrapper.get('.word-image-stage img').element;
+    const word = wrapper.get('.card-word').element;
     const lastDot = wrapper.findAll(dots)[2];
     await lastDot.trigger('touchstart', { changedTouches: [{ clientX: 0, clientY: 0 }] });
     await lastDot.trigger('touchend', { changedTouches: [{ clientX: 100, clientY: 0 }] });
     await lastDot.trigger('click');
     await flushPromises();
+    expect(wrapper.text()).not.toContain('正在加载记忆图片');
+    expect(wrapper.get('.word-image-stage img').element).toBe(image);
+    expect(wrapper.get('.card-word').element).toBe(word);
     expect(wrapper.emitted('flip')).toBeUndefined();
     expect(wrapper.emitted('rate')).toBeUndefined();
     expect(api.getWordImageBlob).toHaveBeenLastCalledWith(1, { imageId: 'three' });
@@ -83,7 +88,7 @@ describe('闪卡助记图', () => {
 
     await wrapper.setProps({ card: makeCard(5, 1) });
     await flushPromises();
-    expect(wrapper.find(dots).exists()).toBe(false);
+    expect(wrapper.findAll(dots)).toHaveLength(1);
     expect(api.getWordImageBlob).toHaveBeenLastCalledWith(5);
     expect(api.getWordImages).toHaveBeenCalledTimes(2);
     wrapper.unmount();
@@ -97,6 +102,57 @@ describe('闪卡助记图', () => {
     await wrapper.findAll(dots)[0].trigger('click');
     await flushPromises();
     expect(wrapper.find('.word-memory-image').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('一张图也显示圆点，方向键不重复请求', async () => {
+    const wrapper = mountCard(makeCard(5, 1));
+    await flushPromises();
+    expect(wrapper.findAll(dots)).toHaveLength(1);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    await flushPromises();
+    expect(api.getWordImageBlob).toHaveBeenCalledTimes(1);
+    expect(api.getWordImages).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it('左右方向键循环切换助记图', async () => {
+    const wrapper = mountCard(makeCard(1, 3));
+    await flushPromises();
+    expect(wrapper.get(`${dots}[aria-pressed="true"]`).attributes('aria-label')).toContain(
+      '第 2 张'
+    );
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    await flushPromises();
+    expect(wrapper.get(`${dots}[aria-pressed="true"]`).attributes('aria-label')).toContain(
+      '第 3 张'
+    );
+    expect(api.getWordImageBlob).toHaveBeenLastCalledWith(1, { imageId: 'three' });
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    await flushPromises();
+    expect(wrapper.get(`${dots}[aria-pressed="true"]`).attributes('aria-label')).toContain(
+      '第 1 张'
+    );
+    expect(api.getWordImageBlob).toHaveBeenLastCalledWith(1, { imageId: 'one' });
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    await flushPromises();
+    expect(wrapper.get(`${dots}[aria-pressed="true"]`).attributes('aria-label')).toContain(
+      '第 3 张'
+    );
+    wrapper.unmount();
+  });
+
+  it('输入框内方向键不切图', async () => {
+    const wrapper = mountCard(makeCard(1, 3));
+    await flushPromises();
+    const input = document.body.appendChild(document.createElement('input'));
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    await flushPromises();
+    expect(api.getWordImageBlob.mock.calls).toEqual([[1, { imageId: 'two' }]]);
+    input.remove();
     wrapper.unmount();
   });
 });
