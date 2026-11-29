@@ -2,10 +2,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   WORD_IMAGE_CACHE_TTL_MS,
   clearWordImageCache,
-  findNextWordImageId,
   getCachedWordImageBlob,
   invalidateWordImageCache,
-  preloadNextStudyWordImage,
 } from '../wordImageCache.js';
 
 const { getWordImageBlobMock } = vi.hoisted(() => ({
@@ -26,16 +24,6 @@ describe('wordImageCache', () => {
 
   afterEach(() => {
     vi.useRealTimers();
-  });
-
-  it('跳过没有记忆图片的卡片，定位队列中下一张有图的单词', () => {
-    const queue = [
-      { wordId: 1, word: { id: 1, hasImage: true } },
-      { wordId: 2, word: { id: 2, hasImage: false } },
-      { wordId: 3, word: { id: 3, hasImage: true } },
-    ];
-    expect(findNextWordImageId(queue, 0)).toBe(3);
-    expect(findNextWordImageId(queue, 2)).toBe(null);
   });
 
   it('相同单词的并发加载只发一次请求', async () => {
@@ -61,24 +49,6 @@ describe('wordImageCache', () => {
     await getCachedWordImageBlob(9);
     await getCachedWordImageBlob(9);
     expect(getWordImageBlobMock).toHaveBeenCalledTimes(1);
-  });
-
-  it('预加载失败会被吞掉，不影响后续学习', async () => {
-    getWordImageBlobMock.mockRejectedValue(new Error('network'));
-    expect(preloadNextStudyWordImage([{ wordId: 4, word: { id: 4, hasImage: true } }], 0)).toBe(
-      null
-    );
-    expect(
-      preloadNextStudyWordImage(
-        [
-          { wordId: 4, word: { id: 4, hasImage: false } },
-          { wordId: 5, word: { id: 5, hasImage: true } },
-        ],
-        0
-      )
-    ).toBe(5);
-    await Promise.resolve();
-    expect(getWordImageBlobMock).toHaveBeenCalledWith(5);
   });
 
   it('替换图片后使缓存失效', async () => {

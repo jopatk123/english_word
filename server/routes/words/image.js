@@ -12,6 +12,7 @@ import {
   galleryResult,
   getGalleryImage,
   replaceWordImage,
+  wordImageRevision,
 } from '../../services/word-image-gallery.js';
 
 const router = Router();
@@ -61,6 +62,7 @@ router.get(
   '/:id/images',
   imageHandler(async (req, res) => {
     const { images } = await findWordGallery(req.userId, req.imageWordId);
+    res.vary('Authorization');
     res.setHeader('Cache-Control', 'private, no-cache');
     success(res, galleryResult(images));
   })
@@ -83,6 +85,10 @@ router.post(
 const readImage = imageHandler(async (req, res) => {
   const { word, images } = await findWordGallery(req.userId, req.imageWordId);
   const image = getGalleryImage(images, req.params.imageId);
+  const revision = req.params.imageId ? req.query.rev : undefined;
+  if (revision !== undefined && revision !== wordImageRevision(image)) {
+    return error(res, '记忆图片版本不存在', 404);
+  }
   let buffer;
   try {
     buffer = await readFile(resolveWordImageFile(req.userId, word.id, image.fileKey));
@@ -97,7 +103,8 @@ const readImage = imageHandler(async (req, res) => {
     req.params.imageId ? images.indexOf(image) + 1 : undefined
   );
   res.setHeader('Content-Type', WORD_IMAGE.OUTPUT_MIME);
-  res.setHeader('Cache-Control', 'private, no-cache');
+  res.vary('Authorization');
+  res.setHeader('Cache-Control', revision ? 'private, max-age=604800' : 'private, no-cache');
   res.setHeader(
     'Content-Disposition',
     download ? `attachment; filename="${filename}"` : 'inline; filename="memory.jpg"'

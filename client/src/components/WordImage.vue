@@ -44,6 +44,7 @@
   const props = defineProps({
     wordId: { type: [Number, String], required: true },
     imageId: { type: String, default: undefined },
+    revision: { type: String, default: undefined },
     imageCount: { type: Number, default: 0 },
     hasImage: { type: Boolean, default: false },
     alt: { type: String, default: '单词记忆图片' },
@@ -54,7 +55,8 @@
   const { objectUrl, loading, loadError } = useWordImage(
     () => props.wordId,
     () => props.hasImage && !loadingGallery.value,
-    () => selectedId.value ?? props.imageId
+    () => selectedId.value ?? props.imageId,
+    () => images.value.find(({ id }) => id === selectedId.value)?.revision ?? props.revision
   );
 
   const showStatus = computed(

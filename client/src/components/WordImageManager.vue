@@ -18,6 +18,7 @@
         :key="`${selectedId}:${imageNonce}`"
         :word-id="wordId"
         :image-id="selectedId"
+        :revision="images[selectedIndex]?.revision"
         :has-image="true"
         :alt="`${wordName} 的第 ${selectedIndex + 1} 张记忆图片`"
       />
@@ -41,6 +42,7 @@
           <WordImage
             :word-id="wordId"
             :image-id="image.id"
+            :revision="image.revision"
             :has-image="true"
             alt=""
             variant="thumbnail"

@@ -14,7 +14,12 @@ export async function readApiErrorMessage(err, fallback = '操作失败') {
   return data?.msg || err?.message || fallback;
 }
 
-export function useWordImage(wordIdRef, hasImageRef, imageIdRef = () => undefined) {
+export function useWordImage(
+  wordIdRef,
+  hasImageRef,
+  imageIdRef = () => undefined,
+  revisionRef = () => undefined
+) {
   const objectUrl = ref('');
   const loading = ref(false);
   const loadError = ref('');
@@ -46,7 +51,7 @@ export function useWordImage(wordIdRef, hasImageRef, imageIdRef = () => undefine
     loading.value = !objectUrl.value;
     let pendingUrl;
     try {
-      const blob = await getCachedWordImageBlob(wordId, toValue(imageIdRef));
+      const blob = await getCachedWordImageBlob(wordId, toValue(imageIdRef), toValue(revisionRef));
       if (seq !== loadSeq) return;
       pendingUrl = URL.createObjectURL(blob);
       const image = new Image();
@@ -76,7 +81,7 @@ export function useWordImage(wordIdRef, hasImageRef, imageIdRef = () => undefine
   };
 
   watch(
-    [wordIdRef, hasImageRef, imageIdRef],
+    [wordIdRef, hasImageRef, imageIdRef, revisionRef],
     () => {
       void load();
     },

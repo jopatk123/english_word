@@ -100,7 +100,10 @@ export const replaceWordImage = (id, imageId, file) => {
 export const getWordImageBlob = (id, options = {}) =>
   api.get(options.imageId ? `/words/${id}/images/${options.imageId}` : `/words/${id}/image`, {
     responseType: 'blob',
-    params: options.download ? { download: 1 } : undefined,
+    params: {
+      rev: options.revision,
+      download: options.download ? 1 : undefined,
+    },
     timeout: 30000,
   });
 export const deleteWordImage = (id, imageId) => api.delete(`/words/${id}/images/${imageId}`);

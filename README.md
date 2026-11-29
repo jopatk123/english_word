@@ -6,7 +6,7 @@
 
 - 用户注册、登录与多用户数据隔离
 - 词根、单词、例句的增删改查，自动维护“未分类”默认词根
-- 单词记忆图片：每个单词最多 5 张，详情页可批量追加、逐张替换/下载/删除。复习时随机显示一张，图片下方圆点可切换，也可用左右方向键切图
+- 单词记忆图片：每个单词最多 5 张，详情页可批量追加、逐张替换/下载/删除。各背词模式先加载当前词的全部图片，再逐张预加载紧邻的下一词。复习时随机显示一张，可用图片下方圆点或左右方向键切图
 - 首页搜索，支持按词根/单词名称和含义模糊匹配，单词结果可自动朗读
 - 背单词系统：今日到期、超期、学习中、已掌握、继续学习等视图与学习报表。默认「待复习」队列见下方选词规则
 - 短文阅读：手动粘贴或 AI 生成英文短文，点词查义，逐句听读，读完后按固定间隔安排重读。详见下方短文重读规则
@@ -319,10 +319,10 @@ curl -fsS -H "Authorization: Bearer $WORD_API_TOKEN" \
   "$api/words/123/images"
 ```
 
-- `GET /words/:id/images` 返回 `{ images, imageCount, hasImage, maxImages }`。图片包含稳定的 `id` 和宽、高、字节数，旧图的尺寸与字节数可能为 `null`。
+- `GET /words/:id/images` 返回 `{ images, imageCount, hasImage, maxImages }`。图片包含稳定的 `id`、当前版本 `revision` 和宽、高、字节数，旧图的尺寸与字节数可能为 `null`。
 - `POST /words/:id/images` 使用同名 multipart 字段 `images` 追加，每次最多传 5 张。响应额外包含按上传顺序排列的 `results`，每项带从 0 开始的 `index` 和 `filename`。成功项为 `status: "created"`，包含 `image.id`。图片格式、尺寸或容量校验失败时，该项为 `status: "failed"`，包含 `error.code` 和 `error.message`。multipart 格式错误、文件数超限或单个原始文件超过 5 MB 时，请求返回 HTTP 400。
 - 每次逻辑上传使用独立的 `Idempotency-Key`。同一个词在 24 小时内用相同的文件名、顺序和文件内容重试，会返回原结果。同一标识配不同内容返回 HTTP 409。只重试失败项时用新的标识。以 `GET` 返回的图片列表核验当前状态。
-- `GET /words/:id/images/:imageId` 读取图片，附 `?download=1` 可下载。`PUT` 用 multipart 字段 `image` 替换指定图片，保留 ID 和位置。`DELETE` 删除该图片。
+- `GET /words/:id/images/:imageId` 读取图片，附 `?download=1` 可下载。使用列表中的 `?rev=<revision>` 可在浏览器私有缓存中保留 7 天，缓存按授权凭证区分。不带版本的请求每次验证缓存。`PUT` 用 multipart 字段 `image` 替换指定图片，保留 ID 和位置并更新版本。`DELETE` 删除该图片。
 - 旧版 `/words/:id/image` 继续支持 `GET`、`POST` 和 `DELETE`，目标是当前第一张。没有图片时，`POST` 建立首图。旧图升级后自动显示在图库第一张。
 
 每词最多存 5 张，单张入库后不超过 300 KB。继续支持 JPEG、PNG 和 WebP，最短边至少 640 px，最长边规范到 1600 px，宽高比 1:2～2:1。备份时一起保留 SQLite 数据库和 `UPLOAD_DIR`。
