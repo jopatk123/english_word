@@ -1,0 +1,62 @@
+import { onUnmounted, ref } from 'vue';
+import { ElMessage } from 'element-plus';
+import { getWords } from '../api/index.js';
+
+export const LOCAL_WORD_SEARCH_DEBOUNCE_MS = 300;
+
+/**
+ * 按关键词检索本地词库。输入过程用防抖，提交搜索时走立即查询。
+ * 用 generation 丢弃过期响应，避免快速改关键字时把旧结果写回。
+ */
+export function useLocalWordSearch({ debounceMs = LOCAL_WORD_SEARCH_DEBOUNCE_MS } = {}) {
+  const wordResults = ref([]);
+  let searchTimer = null;
+  let generation = 0;
+
+  const searchWords = async (keyword) => {
+    const trimmed = typeof keyword === 'string' ? keyword.trim() : '';
+    const current = ++generation;
+
+    if (!trimmed) {
+      wordResults.value = [];
+      return [];
+    }
+
+    try {
+      const res = await getWords({ keyword: trimmed });
+      if (current !== generation) return null;
+      const results = Array.isArray(res.data) ? res.data : [];
+      wordResults.value = results;
+      return results;
+    } catch {
+      if (current !== generation) return null;
+      wordResults.value = [];
+      ElMessage.error('搜索单词失败，请稍后重试');
+      return null;
+    }
+  };
+
+  const cancelScheduledSearch = () => {
+    clearTimeout(searchTimer);
+    searchTimer = null;
+  };
+
+  const scheduleSearch = (keyword) => {
+    cancelScheduledSearch();
+    searchTimer = setTimeout(() => {
+      void searchWords(keyword);
+    }, debounceMs);
+  };
+
+  onUnmounted(() => {
+    cancelScheduledSearch();
+    generation += 1;
+  });
+
+  return {
+    wordResults,
+    searchWords,
+    scheduleSearch,
+    cancelScheduledSearch,
+  };
+}

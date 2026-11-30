@@ -20,60 +20,7 @@
       </el-input>
     </div>
 
-    <!-- 搜索结果：单词 -->
-    <div v-if="searchKeyword && wordResults.length" class="search-results has-mobile-cards">
-      <h3>单词搜索结果</h3>
-      <div class="table-scroll">
-        <el-table :data="wordResults" stripe>
-          <el-table-column prop="name" label="单词" min-width="120">
-            <template #default="{ row }">
-              <div class="cell-with-speak">
-                <el-link type="primary" @click="goToWordDetail(row.id)">
-                  {{ row.name }}
-                </el-link>
-                <SpeakButton :text="row.name" />
-              </div>
-            </template>
-          </el-table-column>
-          <el-table-column prop="meaning" label="含义" min-width="150" />
-          <el-table-column label="所属词根" min-width="120">
-            <template #default="{ row }">
-              <template v-for="(root, idx) in row.roots || []" :key="root.id">
-                <el-link type="primary" @click="goToRootDetail(root.id)">
-                  {{ root.name }}
-                </el-link>
-                <span v-if="idx < row.roots.length - 1">、</span>
-              </template>
-            </template>
-          </el-table-column>
-          <el-table-column label="操作" width="80">
-            <template #default="{ row }">
-              <el-button link type="primary" @click="goToWordDetail(row.id)">详情</el-button>
-            </template>
-          </el-table-column>
-        </el-table>
-      </div>
-      <div class="mobile-card-list">
-        <article v-for="row in wordResults" :key="row.id" class="data-card-item">
-          <div class="data-card-body">
-            <div class="data-card-title">
-              <el-link type="primary" @click="goToWordDetail(row.id)">{{ row.name }}</el-link>
-              <SpeakButton :text="row.name" />
-            </div>
-            <div class="data-card-meta">{{ row.meaning }}</div>
-            <div class="data-card-meta">
-              <template v-for="(root, idx) in row.roots || []" :key="root.id">
-                <el-link type="primary" @click="goToRootDetail(root.id)">{{ root.name }}</el-link>
-                <span v-if="idx < row.roots.length - 1">、</span>
-              </template>
-            </div>
-            <div class="data-card-actions">
-              <el-button link type="primary" @click="goToWordDetail(row.id)">详情</el-button>
-            </div>
-          </div>
-        </article>
-      </div>
-    </div>
+    <WordSearchResults v-if="searchKeyword" :words="wordResults" />
 
     <!-- 词根列表 -->
     <div class="root-section has-mobile-cards">
@@ -201,13 +148,18 @@
   import { useRouter } from 'vue-router';
   import { Search } from '@element-plus/icons-vue';
   import { ElMessage, ElMessageBox } from 'element-plus';
-  import { getRoots, createRoot, updateRoot, deleteRoot, getWords } from '../api/index.js';
+  import { getRoots, createRoot, updateRoot, deleteRoot } from '../api/index.js';
   import SpeakButton from '../components/SpeakButton.vue';
+  import WordSearchResults from '../components/WordSearchResults.vue';
+  import {
+    LOCAL_WORD_SEARCH_DEBOUNCE_MS,
+    useLocalWordSearch,
+  } from '../composables/useLocalWordSearch.js';
 
   const roots = ref([]);
   const loading = ref(false);
   const searchKeyword = ref('');
-  const wordResults = ref([]);
+  const { wordResults, searchWords, cancelScheduledSearch } = useLocalWordSearch();
   const rootTableRef = ref(null);
   const selectedRoots = ref([]);
   const batchDeleting = ref(false);
@@ -216,7 +168,6 @@
   const editingRoot = ref(null);
   const rootForm = ref({ name: '', meaning: '', remark: '' });
   const saving = ref(false);
-
   let searchTimer = null;
 
   const isSingleEnglishWord = (value) => /^[a-zA-Z-]+$/.test(value.trim());
@@ -245,23 +196,6 @@
     }
   };
 
-  const searchWords = async (keyword) => {
-    if (!keyword) {
-      wordResults.value = [];
-      return [];
-    }
-    try {
-      const res = await getWords({ keyword });
-      const results = Array.isArray(res.data) ? res.data : [];
-      wordResults.value = results;
-      return results;
-    } catch {
-      wordResults.value = [];
-      ElMessage.error('搜索单词失败，请稍后重试');
-      return null;
-    }
-  };
-
   const performSearch = async (keyword) => {
     if (!keyword) {
       roots.value = [];
@@ -277,10 +211,11 @@
   };
 
   const onSearch = () => {
+    cancelScheduledSearch();
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => {
       void performSearch(searchKeyword.value);
-    }, 300);
+    }, LOCAL_WORD_SEARCH_DEBOUNCE_MS);
   };
 
   const hasExactWordMatch = (keyword, words) => {
@@ -291,6 +226,7 @@
   const triggerSearch = async () => {
     const kw = searchKeyword.value.trim();
     if (!kw) return;
+    cancelScheduledSearch();
     clearTimeout(searchTimer);
 
     if (!isSingleEnglishWord(kw)) {

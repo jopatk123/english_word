@@ -1,7 +1,8 @@
 import { mount } from '@vue/test-utils';
-import { reactive } from 'vue';
+import { computed, h, inject, provide, reactive } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import SearchView from '../SearchView.vue';
+import { LOCAL_WORD_SEARCH_DEBOUNCE_MS } from '../../composables/useLocalWordSearch.js';
 
 // 使用 reactive 使 watch(() => route.query.q) 能侦听到变化
 const routeMock = reactive({ query: {} });
@@ -9,22 +10,26 @@ const routeMock = reactive({ query: {} });
 const {
   analyzeWordMock,
   analyzeSentenceMock,
+  getWordsMock,
   loadAiSettingsMock,
   refreshAiSettingsMock,
   isAiSettingsReadyMock,
   findAiProviderByIdMock,
   subscribeAiSettingsChangesMock,
   speakMock,
+  routerPushMock,
   elMessage,
 } = vi.hoisted(() => ({
   analyzeWordMock: vi.fn(),
   analyzeSentenceMock: vi.fn(),
+  getWordsMock: vi.fn(),
   loadAiSettingsMock: vi.fn(),
   refreshAiSettingsMock: vi.fn(),
   isAiSettingsReadyMock: vi.fn(),
   findAiProviderByIdMock: vi.fn(),
   subscribeAiSettingsChangesMock: vi.fn(() => () => {}),
   speakMock: vi.fn(),
+  routerPushMock: vi.fn(),
   elMessage: {
     success: vi.fn(),
     error: vi.fn(),
@@ -34,11 +39,13 @@ const {
 
 vi.mock('vue-router', () => ({
   useRoute: () => routeMock,
+  useRouter: () => ({ push: routerPushMock }),
 }));
 
 vi.mock('../../api/index.js', () => ({
   analyzeWord: (...args) => analyzeWordMock(...args),
   analyzeSentence: (...args) => analyzeSentenceMock(...args),
+  getWords: (...args) => getWordsMock(...args),
 }));
 
 vi.mock('../../utils/aiSettings.js', () => ({
@@ -75,9 +82,54 @@ const globalStubs = {
   'el-icon': { template: '<span class="el-icon-stub"><slot /></span>' },
   'el-input': {
     props: ['modelValue'],
-    emits: ['update:modelValue', 'clear'],
+    emits: ['update:modelValue', 'clear', 'input'],
     template:
-      '<div class="el-input-stub"><input class="el-input-inner" :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" /><slot name="prefix" /><slot name="append" /></div>',
+      '<div class="el-input-stub"><input class="el-input-inner" :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value); $emit(\'input\', $event.target.value)" /><slot name="prefix" /><slot name="append" /></div>',
+  },
+  SpeakButton: { template: '<span class="speak-button-stub" />' },
+  'el-table': {
+    name: 'ElTableStub',
+    props: ['data'],
+    setup(props, { slots }) {
+      provide(
+        'elTableData',
+        computed(() => props.data ?? [])
+      );
+      return () => h('div', { class: 'el-table-stub' }, slots.default?.());
+    },
+  },
+  'el-table-column': {
+    props: ['prop', 'type'],
+    setup(props, { slots }) {
+      const elTableData = inject(
+        'elTableData',
+        computed(() => [])
+      );
+      return () => {
+        if (props.type === 'selection') return null;
+        return h(
+          'div',
+          { class: 'el-table-column-stub' },
+          elTableData.value.map((row, index) => {
+            if (slots.default) {
+              return h(
+                'div',
+                { key: row?.id ?? index, class: 'el-table-row-stub' },
+                slots.default({ row })
+              );
+            }
+            if (props.prop) {
+              return h('span', { key: row?.id ?? index }, row?.[props.prop]);
+            }
+            return null;
+          })
+        );
+      };
+    },
+  },
+  'el-link': {
+    emits: ['click'],
+    template: '<button class="el-link-stub" @click="$emit(\'click\')"><slot /></button>',
   },
   'el-button': {
     props: ['loading'],
@@ -110,6 +162,7 @@ async function createWrapper() {
 describe('SearchView', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    getWordsMock.mockResolvedValue({ data: [] });
     // 清空 query 而不是替换对象，保持 reactive 代理的响应性
     for (const key of Object.keys(routeMock.query)) {
       delete routeMock.query[key];
@@ -117,6 +170,7 @@ describe('SearchView', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     while (mountedWrappers.length > 0) {
       mountedWrappers.pop()?.unmount();
     }
@@ -246,5 +300,47 @@ describe('SearchView', () => {
       partOfSpeech: 'n.',
     });
     expect(wrapper.vm.wordResult.analysis.examples[1].sentence).toBe('Please book a table.');
+  });
+
+  it('输入过程会防抖检索本地词库并展示已有单词', async () => {
+    vi.useFakeTimers();
+    getWordsMock.mockResolvedValue({
+      data: [{ id: 9, name: 'container', meaning: 'n. 容器；集装箱', roots: [] }],
+    });
+
+    const wrapper = await createWrapper();
+    await wrapper.find('input.el-input-inner').setValue('contain');
+    expect(getWordsMock).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(LOCAL_WORD_SEARCH_DEBOUNCE_MS);
+    await flushPromises();
+
+    expect(getWordsMock).toHaveBeenCalledWith({ keyword: 'contain' });
+    expect(wrapper.text()).toContain('container');
+    expect(wrapper.text()).toContain('n. 容器；集装箱');
+
+    vi.useRealTimers();
+  });
+
+  it('点击本地匹配单词会进入详情页，不会触发 AI 分析', async () => {
+    vi.useFakeTimers();
+    getWordsMock.mockResolvedValue({
+      data: [{ id: 9, name: 'container', meaning: 'n. 容器；集装箱', roots: [] }],
+    });
+
+    const wrapper = await createWrapper();
+    await wrapper.find('input.el-input-inner').setValue('contain');
+    await vi.advanceTimersByTimeAsync(LOCAL_WORD_SEARCH_DEBOUNCE_MS);
+    await flushPromises();
+
+    const wordLink = wrapper
+      .findAll('.el-link-stub')
+      .find((node) => node.text().includes('container'));
+    expect(wordLink).toBeDefined();
+    await wordLink.trigger('click');
+
+    expect(routerPushMock).toHaveBeenCalledWith('/word/9');
+    expect(analyzeWordMock).not.toHaveBeenCalled();
+    vi.useRealTimers();
   });
 });

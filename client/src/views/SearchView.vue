@@ -22,6 +22,7 @@
           placeholder="输入英文单词或句子..."
           size="large"
           clearable
+          @input="onLocalInput"
           @clear="clearResults"
         >
           <template #prefix>
@@ -32,6 +33,8 @@
           </template>
         </el-input>
       </el-form>
+
+      <WordSearchResults :words="wordResults" />
 
       <el-alert
         v-if="!ready"
@@ -81,6 +84,8 @@
   import { Search } from '@element-plus/icons-vue';
   import { ElMessage } from 'element-plus';
   import { analyzeWord, analyzeSentence } from '../api/index.js';
+  import WordSearchResults from '../components/WordSearchResults.vue';
+  import { useLocalWordSearch } from '../composables/useLocalWordSearch.js';
   import {
     findAiProviderById,
     isAiSettingsReady,
@@ -106,6 +111,7 @@
   };
 
   const searchInput = ref('');
+  const { wordResults, searchWords, scheduleSearch, cancelScheduledSearch } = useLocalWordSearch();
   const loading = ref(false);
   const errorMsg = ref('');
   const searchMode = ref('');
@@ -115,12 +121,23 @@
 
   const isWord = (input) => /^[a-zA-Z-]+$/.test(input.trim());
 
-  const clearResults = () => {
+  const clearAiResults = () => {
     searchMode.value = '';
     wordResult.value = null;
     sentenceResult.value = null;
     errorMsg.value = '';
     regeneratingExampleIndex.value = -1;
+  };
+
+  const clearResults = () => {
+    clearAiResults();
+    cancelScheduledSearch();
+    wordResults.value = [];
+  };
+
+  const onLocalInput = (value) => {
+    const keyword = typeof value === 'string' ? value : searchInput.value;
+    scheduleSearch(keyword);
   };
 
   const handleRegenerateExample = async ({ index }) => {
@@ -173,11 +190,14 @@
       return ElMessage.warning('请输入英文单词或句子');
     }
 
+    cancelScheduledSearch();
+    void searchWords(input);
+
     if (!ready.value) {
       return ElMessage.warning('请先完成 AI 配置');
     }
 
-    clearResults();
+    clearAiResults();
     loading.value = true;
 
     try {
@@ -231,5 +251,14 @@
 <style scoped>
   .search-form {
     max-width: 600px;
+  }
+
+  .search-form + :deep(.search-results) {
+    margin-top: 16px;
+    padding: 0;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    backdrop-filter: none;
   }
 </style>
