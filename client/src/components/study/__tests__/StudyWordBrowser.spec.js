@@ -1,5 +1,6 @@
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ElMessage } from 'element-plus';
 import StudyWordBrowser from '../StudyWordBrowser.vue';
 
 const { getWordsMock, replaceMock, pushMock, routeState } = vi.hoisted(() => ({
@@ -21,12 +22,6 @@ vi.mock('../../../api/index.js', () => ({
 vi.mock('element-plus', () => ({
   ElMessage: { success: vi.fn(), error: vi.fn() },
 }));
-
-const flushPromises = async () => {
-  await Promise.resolve();
-  await Promise.resolve();
-  await Promise.resolve();
-};
 
 const sampleWord = (overrides = {}) => ({
   id: 11,
@@ -88,12 +83,6 @@ async function createWrapper(query = {}, { total = 1, data } = {}) {
   const wrapper = mount(StudyWordBrowser, {
     global: {
       stubs: globalStubs,
-      directives: {
-        loading: {
-          mounted() {},
-          updated() {},
-        },
-      },
     },
   });
   mountedWrappers.push(wrapper);
@@ -121,6 +110,7 @@ describe('StudyWordBrowser', () => {
       mountedWrappers.pop()?.unmount();
     }
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it('默认按名称拉取第一批单词', async () => {
@@ -217,5 +207,46 @@ describe('StudyWordBrowser', () => {
       offset: 30,
       sort: 'name',
     });
+  });
+
+  it('滚动加载失败后等待点击重试，并保留已加载的单词', async () => {
+    const wrapper = await createWrapper({}, { total: 2 });
+    const button = wrapper.find('.study-word-load-more');
+    vi.spyOn(button.element, 'getBoundingClientRect').mockReturnValue({
+      top: 100,
+      bottom: 120,
+      width: 100,
+      height: 20,
+    });
+    getWordsMock.mockRejectedValueOnce(new Error('network'));
+    getWordsMock.mockResolvedValue({ data: [sampleWord({ id: 12, name: 'below' })], total: 2 });
+
+    window.dispatchEvent(new Event('scroll'));
+    await flushPromises();
+    window.dispatchEvent(new Event('scroll'));
+    await flushPromises();
+
+    expect(getWordsMock).toHaveBeenCalledTimes(2);
+    expect(ElMessage.error).toHaveBeenCalledTimes(1);
+    expect(wrapper.text()).toContain('above');
+    expect(button.text()).toContain('重试');
+
+    await button.trigger('click');
+    await flushPromises();
+    expect(getWordsMock).toHaveBeenNthCalledWith(3, { limit: 30, offset: 1, sort: 'name' });
+    expect(wrapper.text()).toContain('below');
+    expect(wrapper.find('.study-word-load-more').exists()).toBe(false);
+  });
+
+  it('首屏请求失败后可以重试第一页', async () => {
+    getWordsMock.mockRejectedValueOnce(new Error('network'));
+    const wrapper = await createWrapper();
+    const button = wrapper.find('.study-word-load-more');
+    expect(button.text()).toContain('重试');
+
+    await button.trigger('click');
+    await flushPromises();
+    expect(getWordsMock).toHaveBeenNthCalledWith(2, { limit: 30, offset: 0, sort: 'name' });
+    expect(wrapper.text()).toContain('above');
   });
 });

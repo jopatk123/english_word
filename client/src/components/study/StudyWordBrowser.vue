@@ -39,14 +39,12 @@
       </el-select>
     </div>
 
-    <div class="has-mobile-cards">
+    <p v-if="!words.length && wordsLoading" role="status">加载中…</p>
+    <p v-else-if="!words.length && !failedPage">暂无单词</p>
+
+    <div v-if="words.length" class="has-mobile-cards">
       <div class="table-scroll">
-        <el-table
-          :data="words"
-          stripe
-          v-loading="wordsLoading && !words.length"
-          empty-text="暂无单词"
-        >
+        <el-table :data="words" stripe>
           <el-table-column prop="name" label="单词" min-width="130">
             <template #default="{ row }">
               <div class="cell-with-speak">
@@ -111,15 +109,14 @@
     </div>
 
     <button
-      v-if="hasMore || loadingMore"
+      v-if="hasMore || failedPage"
       ref="loadMoreSentinel"
       type="button"
       class="study-word-load-more"
-      :class="{ 'is-loading': loadingMore }"
-      :disabled="loadingMore"
-      @click="loadMore"
+      :disabled="wordsLoading || loadingMore"
+      @click="retryOrLoadMore"
     >
-      {{ loadingMore ? '加载中…' : '下滑或点击加载更多' }}
+      {{ loadMoreLabel }}
     </button>
   </div>
 </template>
@@ -147,6 +144,7 @@
   const total = ref(0);
   const wordsLoading = ref(false);
   const loadingMore = ref(false);
+  const failedPage = ref(null);
   const loadMoreSentinel = ref(null);
   let fetchSeq = 0;
   let loadMoreObserver = null;
@@ -174,6 +172,11 @@
     filters.value.status ? filters.value.status : filters.value.scope ? 'scope:learning' : ''
   );
   const hasMore = computed(() => words.value.length < total.value);
+  const loadMoreLabel = computed(() => {
+    if (wordsLoading.value || loadingMore.value) return '加载中…';
+    if (failedPage.value) return '加载失败，点击重试';
+    return '下滑或点击加载更多';
+  });
   const heading = computed(() => `单词（${total.value}）`);
   const activeRootName = computed(() => {
     const rootId = filters.value.rootId;
@@ -223,6 +226,7 @@
       wordsLoading.value = true;
     }
 
+    const page = append ? 'next' : 'first';
     const seq = ++fetchSeq;
     const offset = append ? words.value.length : 0;
     try {
@@ -232,22 +236,34 @@
         ...wordQuery(),
       });
       if (seq !== fetchSeq) return;
-      total.value = res.total || 0;
       const batch = res.data || [];
+      if (!batch.length && res.total > offset) {
+        // 列表在查询期间发生变化时，避免自动重复请求同一页。
+        failedPage.value = page;
+        return;
+      }
+      failedPage.value = null;
+      total.value = res.total || 0;
       words.value = append ? [...words.value, ...batch] : batch;
     } catch {
       if (seq !== fetchSeq) return;
+      failedPage.value = page;
       ElMessage.error('获取单词列表失败');
     } finally {
-      if (seq !== fetchSeq) return;
-      wordsLoading.value = false;
-      loadingMore.value = false;
-      await nextTick();
-      maybeLoadMore();
+      if (seq === fetchSeq) {
+        wordsLoading.value = false;
+        loadingMore.value = false;
+        await nextTick();
+        if (seq === fetchSeq) maybeLoadMore();
+      }
     }
   };
 
-  const loadMore = () => fetchWords({ append: true });
+  const loadMore = () => {
+    if (!failedPage.value) return fetchWords({ append: true });
+  };
+
+  const retryOrLoadMore = () => fetchWords({ append: failedPage.value !== 'first' });
 
   const refresh = () => fetchWords();
 
@@ -289,6 +305,7 @@
       keywordInput.value = filters.value.q;
       words.value = [];
       total.value = 0;
+      failedPage.value = null;
       fetchWords();
     }
   );
@@ -308,6 +325,7 @@
   });
 
   onUnmounted(() => {
+    fetchSeq++;
     window.removeEventListener('scroll', maybeLoadMore);
     window.removeEventListener('resize', maybeLoadMore);
     loadMoreObserver?.disconnect();

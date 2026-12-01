@@ -206,10 +206,16 @@ describe('GET /words/', () => {
   });
 
   it('limit 超过 100 时按 100 钳制', async () => {
-    const res = await request(app).get('/words/?limit=1000&offset=0');
+    const tag = `limit_${suf()}`;
+    const words = await Word.bulkCreate(
+      Array.from({ length: 101 }, (_, i) => ({ name: `${tag}_${i}`, meaning: '分页', userId }))
+    );
+    await WordRoot.bulkCreate(words.map(({ id }) => ({ wordId: id, rootId })));
+
+    const res = await request(app).get('/words/').query({ keyword: tag, limit: 1000 });
     expect(res.status).toBe(200);
-    expect(res.body.data.length).toBeLessThanOrEqual(100);
-    expect(res.body.data.length).toBe(Math.min(res.body.total, 100));
+    expect(res.body.total).toBe(101);
+    expect(res.body.data).toHaveLength(100);
   });
 
   it('sort=name 在无 rootId 时按单词名字母序返回', async () => {
@@ -220,13 +226,16 @@ describe('GET /words/', () => {
       await WordRoot.create({ wordId: word.id, rootId });
     }
 
-    const res = await request(app).get(`/words/?keyword=${tag}&sort=name`);
-    expect(res.status).toBe(200);
-    expect(res.body.data.map((w) => w.name)).toEqual([
-      `${tag}_apple`,
-      `${tag}_brown`,
-      `${tag}_Zebra`,
-    ]);
+    const first = await request(app).get('/words/').query({ keyword: tag, sort: 'name', limit: 2 });
+    const second = await request(app)
+      .get('/words/')
+      .query({ keyword: tag, sort: 'name', limit: 2, offset: 2 });
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    expect(first.body.total).toBe(3);
+    expect(second.body.total).toBe(3);
+    expect(first.body.data.map((w) => w.name)).toEqual([`${tag}_apple`, `${tag}_brown`]);
+    expect(second.body.data.map((w) => w.name)).toEqual([`${tag}_Zebra`]);
   });
 
   it('无效 sort 返回 400', async () => {
@@ -326,6 +335,23 @@ describe('GET /words/', () => {
     );
     expect(learningRes.body.data.some((w) => w.id === knownWord.body.data.id)).toBe(false);
   });
+
+  it.each([{ status: 'new' }, { scope: 'learning' }])(
+    '筛选 %j 时把没有复习记录的单词计入结果与分页总数',
+    async (filter) => {
+      const name = `legacy_${suf()}`;
+      const word = await Word.create({ name, meaning: '没有复习记录', userId });
+      await WordRoot.create({ wordId: word.id, rootId });
+
+      const res = await request(app)
+        .get('/words/')
+        .query({ keyword: name, rootId, sort: 'name', limit: 1, ...filter });
+
+      expect(res.status).toBe(200);
+      expect(res.body.total).toBe(1);
+      expect(res.body.data).toMatchObject([{ id: word.id, status: 'new' }]);
+    }
+  );
 });
 
 // ─── GET /words/:id ───────────────────────────────────────

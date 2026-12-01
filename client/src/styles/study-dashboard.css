@@ -246,22 +246,6 @@
   cursor: default;
 }
 
-.progress-info {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.progress-info .el-progress {
-  flex: 1;
-}
-
-.known-badge {
-  font-size: 12px;
-  color: #67c23a;
-  white-space: nowrap;
-}
-
 /* ========== 响应式 - 仪表盘 ========== */
 @media (max-width: 768px) {
   .stats-cards {

@@ -294,7 +294,7 @@ curl -H "Authorization: Bearer ewt_your_token" \
   http://localhost:3010/api/examples/bulk
 ```
 
-`GET /api/words` 额外支持 `minExamples`、`maxExamples`、`onlyDefaultRoot`、`hasImage`、`maxImages`（图片张数上限，含等于）、`status`（`new|learning|review|known`）、`scope=learning`（非已掌握）、`sort=name|created`（名称字母序或最近添加；不传时有 `rootId` 按名称，否则按创建时间）。`limit` 大于 0 时最多 100 条，`limit=0` 或不传仍表示不分页。列表项带 `exampleCount`、`status`、`review`（阶段、到期时间、复习次数等摘要）、`imageCount` 和 `hasImage`。没有复习记录时 `status` 视为 `new`。`GET /api/words/:id/review-history?limit=10` 返回该词最近复习记录（最多 20 条）。`POST /api/ai/lookup-word` 命中词库时附带 `status` 与 `review`；`POST /api/ai/analyze-word` 的 `existingWord` 同样附带。`GET /api/roots` 额外支持 `orphan` / `maxWordCount`、`excludeDefault`。`GET /api/vocabulary/audit` 的 `lemmaCheck=0` 可跳过「例句是否包含词条」软检查。`POST /api/examples/bulk` 一次最多 100 条，响应为 `{ created, skipped, errors }`。
+`GET /api/words` 额外支持 `minExamples`、`maxExamples`、`onlyDefaultRoot`、`hasImage`、`maxImages`（图片张数上限，含等于）、`status`（`new|learning|review|known`）、`scope=learning`（非已掌握）、`sort=name|created`（名称字母序或最近添加；不传时有 `rootId` 按名称，否则按创建时间）。`limit` 大于 0 时最多 100 条，`limit=0` 或不传仍表示不分页。列表项带 `exampleCount`、`status`、`review`（阶段、到期时间、复习次数等摘要）、`imageCount` 和 `hasImage`。没有复习记录的单词按 `new` 展示和筛选，也计入 `scope=learning`。`GET /api/words/:id/review-history?limit=10` 返回该词最近复习记录（最多 20 条）。`POST /api/ai/lookup-word` 命中词库时附带 `status` 与 `review`；`POST /api/ai/analyze-word` 的 `existingWord` 同样附带。`GET /api/roots` 额外支持 `orphan` / `maxWordCount`、`excludeDefault`。`GET /api/vocabulary/audit` 的 `lemmaCheck=0` 可跳过「例句是否包含词条」软检查。`POST /api/examples/bulk` 一次最多 100 条，响应为 `{ created, skipped, errors }`。
 
 ### Agent 补图
 

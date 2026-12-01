@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { Op, fn, col } from 'sequelize';
+import { Op, fn, col, literal, where as compare } from 'sequelize';
 import { Word, Root, WordRoot, Example, WordReview, ReviewHistory } from '../../models/index.js';
 import { success, successList, error, handleRouteError } from '../../utils/response.js';
 import { buildKeywordSearch } from '../../utils/search.js';
@@ -41,23 +41,23 @@ const buildRootInclude = (userId, rootId) => ({
   required: true,
 });
 
-const buildReviewInclude = (userId, { status, scope }) => {
-  const include = {
-    model: WordReview,
-    as: 'reviews',
-    attributes: [...WORD_REVIEW_SUMMARY_ATTRIBUTES],
-    where: { userId },
-    required: false,
-  };
-  if (status) {
-    include.where = { userId, status };
-    include.required = true;
-  } else if (scope === 'learning') {
-    include.where = { userId, status: { [Op.ne]: REVIEW_STATUS.KNOWN } };
-    include.required = true;
-  }
-  return include;
-};
+const buildReviewInclude = (userId) => ({
+  model: WordReview,
+  as: 'reviews',
+  attributes: [...WORD_REVIEW_SUMMARY_ATTRIBUTES],
+  where: { userId },
+  required: false,
+});
+
+function buildReviewStatusPredicate(status, scope) {
+  if (!status && scope !== 'learning') return null;
+  const reviewStatus = literal(`(
+    SELECT wr.status FROM word_reviews AS wr
+    WHERE wr.word_id = \`Word\`.\`id\` AND wr.user_id = \`Word\`.\`user_id\`
+  )`);
+  const effectiveStatus = fn('COALESCE', reviewStatus, REVIEW_STATUS.NEW);
+  return compare(effectiveStatus, status ? { [Op.eq]: status } : { [Op.ne]: REVIEW_STATUS.KNOWN });
+}
 
 async function loadExampleCounts(wordIds) {
   if (!wordIds.length) return {};
@@ -142,6 +142,7 @@ router.get('/', async (req, res) => {
       pushWhereAnd(where, { imageCount: { [Op.lte]: maxImages } });
     }
     pushWhereAnd(where, buildExampleCountPredicate(minExamples, maxExamples));
+    pushWhereAnd(where, buildReviewStatusPredicate(status, scope));
 
     if (onlyDefaultRoot) {
       const defaultRoot = await Root.findOne({
@@ -155,10 +156,9 @@ router.get('/', async (req, res) => {
     }
 
     const rootInclude = buildRootInclude(req.userId, rootId);
-    const reviewInclude = buildReviewInclude(req.userId, { status, scope });
     const queryOpts = {
       where,
-      include: [rootInclude, reviewInclude],
+      include: [rootInclude, buildReviewInclude(req.userId)],
       order: resolveWordListOrder({ sort, rootId }),
     };
     if (limit > 0) {
@@ -170,16 +170,7 @@ router.get('/', async (req, res) => {
       Word.findAll(queryOpts),
       Word.count({
         where,
-        include: [
-          {
-            model: Root,
-            as: 'roots',
-            through: { attributes: [] },
-            required: true,
-            where: rootInclude.where,
-          },
-          ...(reviewInclude.required ? [{ ...reviewInclude, attributes: [] }] : []),
-        ],
+        include: [{ ...rootInclude, attributes: [] }],
         distinct: true,
       }),
     ]);
