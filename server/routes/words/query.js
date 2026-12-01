@@ -16,6 +16,22 @@ import { serializeWord, WORD_REVIEW_SUMMARY_ATTRIBUTES } from '../../utils/wordS
 
 const router = Router();
 
+const WORD_LIST_LIMIT_MAX = 100;
+const NAME_ORDER = [
+  [fn('LOWER', col('Word.name')), 'ASC'],
+  ['id', 'ASC'],
+];
+const CREATED_ORDER = [
+  ['create_time', 'DESC'],
+  ['id', 'DESC'],
+];
+
+function resolveWordListOrder({ sort, rootId }) {
+  if (sort === 'name') return NAME_ORDER;
+  if (sort === 'created') return CREATED_ORDER;
+  return rootId ? NAME_ORDER : CREATED_ORDER;
+}
+
 const buildRootInclude = (userId, rootId) => ({
   model: Root,
   as: 'roots',
@@ -86,9 +102,10 @@ async function fillCompleteRoots(words, userId) {
 // 获取单词列表（可按词根、例句数、默认词根、图片、复习状态筛选）
 router.get('/', async (req, res) => {
   try {
-    const { rootId, keyword, status, scope } = req.query;
-    const limit = parseInt(req.query.limit, 10) || 0;
-    const offset = parseInt(req.query.offset, 10) || 0;
+    const { rootId, keyword, status, scope, sort } = req.query;
+    const rawLimit = Number.parseInt(req.query.limit, 10) || 0;
+    const limit = rawLimit > 0 ? Math.min(rawLimit, WORD_LIST_LIMIT_MAX) : 0;
+    const offset = Math.max(Number.parseInt(req.query.offset, 10) || 0, 0);
     const minExamples = parseOptionalInt(req.query.minExamples);
     const maxExamples = parseOptionalInt(req.query.maxExamples);
     const hasImage = parseOptionalBool(req.query.hasImage);
@@ -101,6 +118,9 @@ router.get('/', async (req, res) => {
     }
     if (scope && scope !== 'learning') {
       return error(res, '无效的 scope，单词列表仅支持 scope=learning', 400);
+    }
+    if (sort && sort !== 'name' && sort !== 'created') {
+      return error(res, '无效的 sort，仅支持 name/created', 400);
     }
 
     const where = {
@@ -139,16 +159,7 @@ router.get('/', async (req, res) => {
     const queryOpts = {
       where,
       include: [rootInclude, reviewInclude],
-      // 词根详情按单词名字母序；其余列表仍按最新创建优先
-      order: rootId
-        ? [
-            [fn('LOWER', col('Word.name')), 'ASC'],
-            ['id', 'ASC'],
-          ]
-        : [
-            ['create_time', 'DESC'],
-            ['id', 'DESC'],
-          ],
+      order: resolveWordListOrder({ sort, rootId }),
     };
     if (limit > 0) {
       queryOpts.limit = limit;

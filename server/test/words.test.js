@@ -205,6 +205,36 @@ describe('GET /words/', () => {
     expect(res.body.total).toBeGreaterThanOrEqual(res.body.data.length);
   });
 
+  it('limit 超过 100 时按 100 钳制', async () => {
+    const res = await request(app).get('/words/?limit=1000&offset=0');
+    expect(res.status).toBe(200);
+    expect(res.body.data.length).toBeLessThanOrEqual(100);
+    expect(res.body.data.length).toBe(Math.min(res.body.total, 100));
+  });
+
+  it('sort=name 在无 rootId 时按单词名字母序返回', async () => {
+    const tag = `sortname_${suf()}`;
+    const names = [`${tag}_Zebra`, `${tag}_apple`, `${tag}_brown`];
+    for (const name of names) {
+      const word = await Word.create({ name, meaning: `${name} 含义`, userId });
+      await WordRoot.create({ wordId: word.id, rootId });
+    }
+
+    const res = await request(app).get(`/words/?keyword=${tag}&sort=name`);
+    expect(res.status).toBe(200);
+    expect(res.body.data.map((w) => w.name)).toEqual([
+      `${tag}_apple`,
+      `${tag}_brown`,
+      `${tag}_Zebra`,
+    ]);
+  });
+
+  it('无效 sort 返回 400', async () => {
+    const res = await request(app).get('/words/?sort=due');
+    expect(res.status).toBe(400);
+    expect(res.body.msg).toContain('sort');
+  });
+
   it('maxExamples 只返回例句数不超过上限的单词', async () => {
     const fewName = `fewex_${suf()}`;
     const manyName = `manyex_${suf()}`;

@@ -187,16 +187,63 @@
   margin: 0;
 }
 
-.study-dashboard .root-section .section-header {
+.study-word-browser {
+  margin-top: 24px;
+}
+
+.study-word-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 16px;
+  gap: 12px;
+  margin-bottom: 12px;
 }
 
-.study-dashboard .root-section .section-header h3 {
+.study-word-header h3 {
+  margin: 0;
   font-size: 18px;
   color: #303133;
+}
+
+.study-word-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.study-word-search {
+  flex: 1 1 220px;
+}
+
+.study-word-select {
+  width: 160px;
+}
+
+.study-word-root-tag {
+  padding: 0;
+}
+
+.study-word-root-chip {
+  max-width: 100%;
+}
+
+.study-word-load-more {
+  display: block;
+  width: 100%;
+  margin-top: 16px;
+  padding: 12px 0 28px;
+  border: none;
+  background: transparent;
+  color: #909399;
+  font: inherit;
+  font-size: 13px;
+  text-align: center;
+  cursor: pointer;
+}
+
+.study-word-load-more:disabled {
+  cursor: default;
 }
 
 .progress-info {
@@ -284,13 +331,8 @@
     font-size: 14px;
   }
 
-  .study-dashboard .root-section .section-header {
+  .study-word-header {
     flex-direction: column;
     align-items: flex-start;
-    gap: 8px;
-  }
-
-  .study-dashboard .root-section .section-header .el-button {
-    width: 100%;
   }
 }

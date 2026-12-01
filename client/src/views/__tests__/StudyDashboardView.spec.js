@@ -9,14 +9,12 @@ vi.mock('vue-router', () => ({
 }));
 
 const getReviewStatsMock = vi.fn();
-const getRootsProgressMock = vi.fn();
 const getReviewHistorySummaryMock = vi.fn();
 const exportAllDataMock = vi.fn();
 const importAllDataMock = vi.fn();
 
 vi.mock('../../api/index.js', () => ({
   getReviewStats: (...args) => getReviewStatsMock(...args),
-  getRootsProgress: (...args) => getRootsProgressMock(...args),
   getReviewHistorySummary: (...args) => getReviewHistorySummaryMock(...args),
   exportAllData: (...args) => exportAllDataMock(...args),
   importAllData: (...args) => importAllDataMock(...args),
@@ -45,6 +43,7 @@ const globalStubs = {
   'el-progress': true,
   'el-link': { template: '<a><slot /></a>' },
   'el-tag': { template: '<span><slot /></span>' },
+  StudyWordBrowser: { template: '<div class="study-word-browser-stub" />' },
 };
 
 const mountedWrappers = [];
@@ -65,7 +64,6 @@ async function createWrapper(statsOverrides = {}) {
     },
   });
   getReviewHistorySummaryMock.mockResolvedValue({ data: { streak: 1, totalReviews: 9 } });
-  getRootsProgressMock.mockResolvedValue({ data: [] });
   exportAllDataMock.mockResolvedValue({});
   importAllDataMock.mockResolvedValue({ msg: 'ok' });
 
@@ -111,9 +109,10 @@ describe('StudyDashboardView', () => {
     expect(wrapper.text()).toContain('已掌握复习');
   });
 
-  it('词根区改为展示掌握进度而非手动加队列', async () => {
+  it('展示单词浏览区而非词根进度表', async () => {
     const wrapper = await createWrapper({ total: 8 });
-    expect(wrapper.text()).toContain('按词根查看掌握进度');
+    expect(wrapper.find('.study-word-browser-stub').exists()).toBe(true);
+    expect(wrapper.text()).not.toContain('按词根查看掌握进度');
     expect(wrapper.text()).not.toContain('管理学习队列');
   });
 

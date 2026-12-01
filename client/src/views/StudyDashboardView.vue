@@ -115,73 +115,7 @@
         @change="handleImportFile"
       />
     </div>
-    <!-- 词根列表（查看掌握进度） -->
-    <div class="root-section has-mobile-cards">
-      <div class="section-header">
-        <h3>按词根查看掌握进度</h3>
-      </div>
-
-      <div class="table-scroll">
-        <el-table
-          :data="rootsProgress"
-          stripe
-          v-loading="rootsLoading"
-          empty-text="暂无词根，请先添加词根和单词"
-        >
-          <el-table-column prop="name" label="词根" min-width="100">
-            <template #default="{ row }">
-              <el-link type="primary" @click="$router.push(`/root/${row.id}`)">
-                <strong>{{ row.name }}</strong>
-              </el-link>
-              <el-tag
-                v-if="row.isDefault"
-                type="info"
-                size="small"
-                style="display: block; margin-top: 4px; width: fit-content"
-                >未分类</el-tag
-              >
-            </template>
-          </el-table-column>
-          <el-table-column prop="meaning" label="含义" min-width="120" />
-          <el-table-column label="掌握进度" min-width="220">
-            <template #default="{ row }">
-              <div class="progress-info">
-                <el-progress
-                  :percentage="row.wordCount ? Math.round((row.known / row.wordCount) * 100) : 0"
-                  :stroke-width="14"
-                  :format="() => `${row.known}/${row.wordCount}`"
-                />
-                <span v-if="row.learning > 0" class="known-badge"> 学习中 {{ row.learning }} </span>
-              </div>
-            </template>
-          </el-table-column>
-        </el-table>
-      </div>
-      <div class="mobile-card-list">
-        <article
-          v-for="row in rootsProgress"
-          :key="row.id"
-          class="data-card-item"
-          @click="$router.push(`/root/${row.id}`)"
-        >
-          <div class="data-card-body">
-            <div class="data-card-title">
-              <strong>{{ row.name }}</strong>
-              <el-tag v-if="row.isDefault" type="info" size="small">未分类</el-tag>
-            </div>
-            <div class="data-card-meta">{{ row.meaning }}</div>
-            <div class="progress-info" style="margin-top: 8px">
-              <el-progress
-                :percentage="row.wordCount ? Math.round((row.known / row.wordCount) * 100) : 0"
-                :stroke-width="14"
-                :format="() => `${row.known}/${row.wordCount}`"
-              />
-              <span v-if="row.learning > 0" class="known-badge"> 学习中 {{ row.learning }} </span>
-            </div>
-          </div>
-        </article>
-      </div>
-    </div>
+    <StudyWordBrowser ref="wordBrowserRef" />
   </div>
 </template>
 
@@ -191,12 +125,12 @@
   import { ElMessage } from 'element-plus';
   import {
     getReviewStats,
-    getRootsProgress,
     getReviewHistorySummary,
     exportAllData,
     importAllData,
     getPassageDueCount,
   } from '../api/index.js';
+  import StudyWordBrowser from '../components/study/StudyWordBrowser.vue';
 
   const router = useRouter();
 
@@ -212,8 +146,7 @@
     overdue: 0,
   });
   const statsLoading = ref(false);
-  const rootsProgress = ref([]);
-  const rootsLoading = ref(false);
+  const wordBrowserRef = ref(null);
   const importing = ref(false);
   const exporting = ref(false);
   const importFileInput = ref(null);
@@ -249,18 +182,6 @@
       passageDueCount.value = res.data.count || 0;
     } catch {
       passageDueCount.value = 0;
-    }
-  };
-
-  const fetchRootsProgress = async () => {
-    rootsLoading.value = true;
-    try {
-      const res = await getRootsProgress();
-      rootsProgress.value = res.data;
-    } catch {
-      ElMessage.error('获取词根进度失败');
-    } finally {
-      rootsLoading.value = false;
     }
   };
 
@@ -353,7 +274,7 @@
       const res = await importAllData(data);
       ElMessage.success(res.msg || '导入成功');
       fetchStats();
-      fetchRootsProgress();
+      wordBrowserRef.value?.refresh();
       fetchPassageDueCount();
     } catch (e) {
       ElMessage.error(e?.response?.data?.msg || '导入失败');
@@ -365,7 +286,6 @@
   onMounted(() => {
     lastStatsDate = getLocalDateKey();
     fetchStats();
-    fetchRootsProgress();
     fetchPassageDueCount();
     statsRefreshTimer = window.setInterval(refreshStatsOnInterval, 60 * 1000);
     document.addEventListener('visibilitychange', handleVisibilityChange);
