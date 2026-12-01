@@ -44,7 +44,7 @@
       <div class="keyboard-hint">
         快捷键：<kbd>A</kbd>/<kbd>B</kbd>/<kbd>C</kbd>/<kbd>D</kbd> 或
         <kbd>1</kbd>/<kbd>2</kbd>/<kbd>3</kbd>/<kbd>4</kbd> 选择；答题后
-        <kbd>Enter或空格</kbd> 下一题
+        <kbd>Enter或空格</kbd> 下一题；<kbd>←</kbd>/<kbd>→</kbd> 切图
       </div>
     </div>
   </div>

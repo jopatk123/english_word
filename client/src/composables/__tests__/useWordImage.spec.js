@@ -1,6 +1,6 @@
 import { mount, flushPromises } from '@vue/test-utils';
 import { defineComponent, h, reactive } from 'vue';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { useWordImage } from '../useWordImage.js';
 import { clearWordImageCache } from '../../utils/wordImageCache.js';
 
@@ -25,15 +25,16 @@ const defer = () => {
   return { promise, resolve };
 };
 
-const mountHost = (wordId, hasImage) => {
-  const state = reactive({ wordId, hasImage });
+const mountHost = (wordId, hasImage, imageId) => {
+  const state = reactive({ wordId, hasImage, imageId });
   let exposed;
   const wrapper = mount(
     defineComponent({
       setup() {
         exposed = useWordImage(
           () => state.wordId,
-          () => state.hasImage
+          () => state.hasImage,
+          () => state.imageId
         );
         return () => h('div');
       },
@@ -50,6 +51,8 @@ describe('useWordImage', () => {
     globalThis.URL.createObjectURL = createObjectURLMock;
     globalThis.URL.revokeObjectURL = revokeObjectURLMock;
   });
+
+  afterEach(() => vi.unstubAllGlobals());
 
   it('hasImage 为 true 时加载图片并生成 objectURL', async () => {
     getWordImageBlobMock.mockResolvedValue(new Blob(['img'], { type: 'image/jpeg' }));
@@ -107,5 +110,33 @@ describe('useWordImage', () => {
 
     expect(createObjectURLMock).not.toHaveBeenCalled();
     expect(exposed.objectUrl.value).toBe('');
+  });
+
+  it('新图下载完成但仍在解码时保留当前图，解码后再替换', async () => {
+    const nextDecode = defer();
+    const decode = vi.fn().mockResolvedValueOnce().mockReturnValueOnce(nextDecode.promise);
+    vi.stubGlobal(
+      'Image',
+      class {
+        decode = decode;
+      }
+    );
+    getWordImageBlobMock.mockResolvedValue(new Blob(['image'], { type: 'image/jpeg' }));
+
+    const { state, exposed } = mountHost(12, true, 'a');
+    await flushPromises();
+    expect(exposed.objectUrl.value).toBe('blob:mock-1');
+
+    state.imageId = 'b';
+    await flushPromises();
+    expect(decode).toHaveBeenCalledTimes(2);
+    expect(exposed.objectUrl.value).toBe('blob:mock-1');
+    expect(exposed.loading.value).toBe(false);
+    expect(revokeObjectURLMock).not.toHaveBeenCalled();
+
+    nextDecode.resolve();
+    await flushPromises();
+    expect(exposed.objectUrl.value).toBe('blob:mock-2');
+    expect(revokeObjectURLMock).toHaveBeenCalledWith('blob:mock-1');
   });
 });

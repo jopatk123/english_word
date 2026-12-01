@@ -21,8 +21,19 @@ export async function findWordGallery(userId, wordId, transaction) {
   return { word, images: toGallery(word) };
 }
 
-function publicImage({ id, width, height, bytes }) {
-  return { id, width: width ?? null, height: height ?? null, bytes: bytes ?? null };
+export function wordImageRevision(image) {
+  return image.fileKey ?? 'legacy';
+}
+
+function publicImage(image) {
+  const { id, width, height, bytes } = image;
+  return {
+    id,
+    revision: wordImageRevision(image),
+    width: width ?? null,
+    height: height ?? null,
+    bytes: bytes ?? null,
+  };
 }
 
 export function galleryResult(images) {

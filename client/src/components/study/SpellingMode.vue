@@ -53,7 +53,9 @@
         </el-button>
       </div>
 
-      <div class="keyboard-hint">快捷键：<kbd>Enter</kbd> 确认/下一个</div>
+      <div class="keyboard-hint">
+        快捷键：<kbd>Enter</kbd> 确认/下一个；输入框外 <kbd>←</kbd>/<kbd>→</kbd> 切图
+      </div>
     </div>
   </div>
 </template>

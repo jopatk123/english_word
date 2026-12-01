@@ -83,6 +83,7 @@ describe('单词记忆图片', () => {
     expect(preview.status).toBe(200);
     expect(preview.headers['content-type']).toMatch(/image\/jpeg/);
     expect(preview.headers['content-disposition']).toMatch(/inline/);
+    expect(preview.headers['cache-control']).toBe('private, no-cache');
 
     const download = await request(app)
       .get(`/api/words/${word.id}/image`)
@@ -204,8 +205,14 @@ describe('多图与 Agent 接口', () => {
     const manifest = await request(app).get(url).set(auth(apiToken));
     const [oldImage] = manifest.body.data.images;
     expect(manifest.body.data.imageCount).toBe(1);
-    const preview = await request(app).get(`${url}/${oldImage.id}`).set(auth(apiToken));
+    const preview = await request(app)
+      .get(`${url}/${oldImage.id}`)
+      .query({ rev: oldImage.revision })
+      .set(auth(apiToken));
     expect(preview.body.equals(first)).toBe(true);
+    expect(preview.headers['cache-control']).toBe('private, max-age=604800');
+    expect(preview.headers.vary).toContain('Authorization');
+    expect(manifest.headers['cache-control']).toBe('private, no-cache');
 
     const append = await request(app)
       .post(url)
@@ -283,13 +290,29 @@ describe('多图与 Agent 接口', () => {
     await request(app).get(`${wordsUrl}&maxImages=1.5`).set(auth(apiToken)).expect(400);
 
     const image = body.data.images.at(-1);
-    const replaced = await request(app)
-      .put(`${url}/${image.id}`)
+    const imageUrl = `${url}/${image.id}`;
+    const before = await request(app)
+      .get(imageUrl)
+      .query({ rev: image.revision })
       .set(auth(apiToken))
-      .attach('image', first, 'replacement.jpg')
       .expect(200);
-    expect(replaced.body.data.image).toMatchObject({ id: image.id, width: 800 });
+    const replaced = await request(app)
+      .put(imageUrl)
+      .set(auth(apiToken))
+      .attach('image', await makeJpeg(1024, 768), 'replacement.jpg')
+      .expect(200);
+    expect(replaced.body.data.image).toMatchObject({ id: image.id, width: 1024 });
     expect(replaced.body.data.imageCount).toBe(5);
+    const newRevision = replaced.body.data.image.revision;
+    expect(newRevision).not.toBe(image.revision);
+    await request(app).get(imageUrl).query({ rev: image.revision }).set(auth(apiToken)).expect(404);
+    const refreshed = await request(app)
+      .get(imageUrl)
+      .query({ rev: newRevision })
+      .set(auth(apiToken))
+      .set('If-None-Match', before.headers.etag)
+      .expect(200);
+    expect(refreshed.headers['cache-control']).toBe('private, max-age=604800');
     const download = await request(app)
       .get(`${url}/${image.id}?download=1`)
       .set(auth(apiToken))
@@ -305,9 +328,15 @@ describe('多图与 Agent 接口', () => {
     const other = await User.create({ username: `gallery_other_${suf()}`, password: 'x' });
     const otherToken = generateToken(other);
     const { body } = await request(app).get(url).set(auth(apiToken)).expect(200);
-    const imageUrl = `${url}/${body.data.images[0].id}`;
+    const [image] = body.data.images;
+    const imageUrl = `${url}/${image.id}`;
     await request(app).get(url).set(auth(otherToken)).expect(404);
     await request(app).get(imageUrl).set(auth(otherToken)).expect(404);
+    await request(app)
+      .get(imageUrl)
+      .query({ rev: image.revision })
+      .set(auth(otherToken))
+      .expect(404);
     await request(app)
       .post(url)
       .set(auth(otherToken))

@@ -7,6 +7,7 @@
  *   选择题 —— a/b/c/d 或 1/2/3/4 选择；Enter/Space 下一题
  *   拼写   —— Enter 确认/下一题
  *   听力   —— Space 重播发音；Enter 确认/下一题
+ *   助记图 —— ←/→ 切图（由 useStudyWordImages 处理；输入框内不拦截，避免和光标移动冲突）
  *
  * @param {Object} deps
  * @param {import('vue').Ref}         deps.studyMode
