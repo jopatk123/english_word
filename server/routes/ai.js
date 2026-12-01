@@ -1,5 +1,6 @@
 import { Router } from 'express';
-import { Root, Word, Example } from '../models/index.js';
+import { Root, Word, WordReview, Example } from '../models/index.js';
+import { serializeExistingWord, WORD_REVIEW_SUMMARY_ATTRIBUTES } from '../utils/wordSerialize.js';
 import { requestAiJson } from '../utils/ai.js';
 import {
   sanitizeExampleSuggestions,
@@ -324,15 +325,19 @@ router.post('/analyze-word', async (req, res) => {
           where: { userId: req.userId },
           required: false,
         },
+        {
+          model: WordReview,
+          as: 'reviews',
+          attributes: [...WORD_REVIEW_SUMMARY_ATTRIBUTES],
+          where: { userId: req.userId },
+          required: false,
+        },
       ],
     });
 
     if (existingWord) {
-      const existingRoots = existingWord.roots.map((r) => ({
-        id: r.id,
-        name: r.name,
-        meaning: r.meaning,
-      }));
+      const existing = serializeExistingWord(existingWord);
+      const existingRoots = existing.roots;
       return success(res, {
         analysis: {
           word: existingWord.name,
@@ -342,12 +347,7 @@ router.post('/analyze-word', async (req, res) => {
           roots: existingWord.roots.map((r) => ({ name: r.name, meaning: r.meaning })),
           examples: [],
         },
-        existingWord: {
-          id: existingWord.id,
-          name: existingWord.name,
-          meaning: existingWord.meaning,
-          roots: existingRoots,
-        },
+        existingWord: existing,
         existingRoots,
         debug: withDuration(createDebugInfo(req, config || {}, startedAt)),
       });

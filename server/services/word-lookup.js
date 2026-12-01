@@ -1,4 +1,5 @@
-import { Word, WordLookup } from '../models/index.js';
+import { Word, WordLookup, WordReview } from '../models/index.js';
+import { serializeReview } from '../utils/wordSerialize.js';
 
 const LOOKUP_WORD_PATTERN = /^[a-z]+(?:[-'][a-z]+)*$/;
 
@@ -27,6 +28,7 @@ export function parsePartOfSpeech(value) {
 
 export function toLookupResponse(record, source) {
   const word = record.word || record.name;
+  const review = source === 'library' ? serializeReview(record.reviews?.[0]) : null;
   return {
     word,
     phonetic: record.phonetic || '',
@@ -34,11 +36,23 @@ export function toLookupResponse(record, source) {
     partOfSpeech: parsePartOfSpeech(record.partOfSpeech),
     source,
     wordId: source === 'library' ? record.id : null,
+    status: review?.status ?? null,
+    review,
   };
 }
 
 export async function findLibraryLookup(userId, word) {
-  return Word.findOne({ where: { name: word, userId } });
+  return Word.findOne({
+    where: { name: word, userId },
+    include: [
+      {
+        model: WordReview,
+        as: 'reviews',
+        where: { userId },
+        required: false,
+      },
+    ],
+  });
 }
 
 export async function findCachedLookup(userId, word) {

@@ -6,6 +6,7 @@ const routeMock = { params: { id: '1' }, fullPath: '/word/1' };
 
 const {
   getWordMock,
+  getWordReviewHistoryMock,
   getExamplesMock,
   getRootsMock,
   createWordMock,
@@ -25,6 +26,7 @@ const {
   getRouteDisplayLabelMock,
 } = vi.hoisted(() => ({
   getWordMock: vi.fn(),
+  getWordReviewHistoryMock: vi.fn(),
   getExamplesMock: vi.fn(),
   getRootsMock: vi.fn(),
   createWordMock: vi.fn(),
@@ -65,6 +67,7 @@ vi.mock('vue-router', () => ({
 
 vi.mock('../../api/index.js', () => ({
   getWord: (...args) => getWordMock(...args),
+  getWordReviewHistory: (...args) => getWordReviewHistoryMock(...args),
   getExamples: (...args) => getExamplesMock(...args),
   getRoots: (...args) => getRootsMock(...args),
   createWord: (...args) => createWordMock(...args),
@@ -157,6 +160,7 @@ const baseExamples = [
 
 async function createWrapper({ wordData = baseWord } = {}) {
   getWordMock.mockResolvedValue({ data: wordData });
+  getWordReviewHistoryMock.mockResolvedValue({ data: { items: [] } });
   getExamplesMock.mockResolvedValue({ data: baseExamples });
   getRootsMock.mockResolvedValue({
     data: [
@@ -206,6 +210,24 @@ describe('WordDetailView', () => {
     while (mountedWrappers.length > 0) {
       mountedWrappers.pop()?.unmount();
     }
+  });
+
+  it('展示学习情况', async () => {
+    const wrapper = await createWrapper({
+      wordData: {
+        ...baseWord,
+        review: {
+          status: 'review',
+          reviewCount: 6,
+          successCount: 5,
+          perfectStreakCount: 1,
+          lastReviewedAt: '2026-01-02T08:00:00.000Z',
+        },
+      },
+    });
+    expect(wrapper.text()).toContain('学习情况');
+    expect(wrapper.text()).toContain('复习中');
+    expect(wrapper.text()).toContain('83%');
   });
 
   it('重新生成时会排除当前已有例句并覆盖当前例句', async () => {

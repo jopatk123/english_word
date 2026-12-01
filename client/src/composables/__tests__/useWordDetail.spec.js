@@ -11,6 +11,7 @@ const updateExampleMock = vi.fn().mockResolvedValue({});
 
 vi.mock('../../api/index.js', () => ({
   getWord: (...args) => getWordMock(...args),
+  getWordReviewHistory: vi.fn().mockResolvedValue({ data: { items: [] } }),
   getExamples: (...args) => getExamplesMock(...args),
   getRoots: vi.fn().mockResolvedValue({ data: [] }),
   createWord: vi.fn(),

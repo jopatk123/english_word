@@ -7,7 +7,7 @@
 - 用户注册、登录与多用户数据隔离
 - 词根、单词、例句的增删改查，自动维护“未分类”默认词根
 - 单词记忆图片：每个单词最多 5 张，详情页可批量追加、逐张替换/下载/删除。各背词模式先加载当前词的全部图片，再逐张预加载紧邻的下一词。复习时随机显示一张，可用图片下方圆点或左右方向键切图
-- 首页搜索，支持按词根/单词名称和含义模糊匹配，单词结果可自动朗读；搜索页输入时同样即时列出本地词库匹配项，可直接进入单词详情
+- 首页搜索，支持按词根/单词名称和含义模糊匹配，单词结果可自动朗读；搜索页输入时同样即时列出本地词库匹配项，可直接进入单词详情。搜索结果、词根单词表、点词弹窗和单词详情会显示学习阶段（未学 / 学习中 / 复习中 / 已掌握）
 - 背单词系统：今日到期、超期、学习中、已掌握、继续学习等视图与学习报表。默认「待复习」队列见下方选词规则
 - 短文阅读：手动粘贴或 AI 生成英文短文，点词查义，逐句听读，读完后按固定间隔安排重读。详见下方短文重读规则
 - 学习计时：服务端权威状态、WebSocket 实时同步、15/30/45/60/90/120 分钟休息提醒、统计与导出
@@ -294,7 +294,7 @@ curl -H "Authorization: Bearer ewt_your_token" \
   http://localhost:3010/api/examples/bulk
 ```
 
-`GET /api/words` 额外支持 `minExamples`、`maxExamples`、`onlyDefaultRoot`、`hasImage`、`maxImages`（图片张数上限，含等于）、`status`（`new|learning|review|known`）、`scope=learning`（非已掌握）。列表项带 `exampleCount`、`status`、`imageCount` 和 `hasImage`。`GET /api/roots` 额外支持 `orphan` / `maxWordCount`、`excludeDefault`。`GET /api/vocabulary/audit` 的 `lemmaCheck=0` 可跳过「例句是否包含词条」软检查。`POST /api/examples/bulk` 一次最多 100 条，响应为 `{ created, skipped, errors }`。
+`GET /api/words` 额外支持 `minExamples`、`maxExamples`、`onlyDefaultRoot`、`hasImage`、`maxImages`（图片张数上限，含等于）、`status`（`new|learning|review|known`）、`scope=learning`（非已掌握）。列表项带 `exampleCount`、`status`、`review`（阶段、到期时间、复习次数等摘要）、`imageCount` 和 `hasImage`。没有复习记录时 `status` 视为 `new`。`GET /api/words/:id/review-history?limit=10` 返回该词最近复习记录（最多 20 条）。`POST /api/ai/lookup-word` 命中词库时附带 `status` 与 `review`；`POST /api/ai/analyze-word` 的 `existingWord` 同样附带。`GET /api/roots` 额外支持 `orphan` / `maxWordCount`、`excludeDefault`。`GET /api/vocabulary/audit` 的 `lemmaCheck=0` 可跳过「例句是否包含词条」软检查。`POST /api/examples/bulk` 一次最多 100 条，响应为 `{ created, skipped, errors }`。
 
 ### Agent 补图
 

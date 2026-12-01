@@ -40,6 +40,7 @@
         <span v-if="!word?.roots?.length">无</span>
       </p>
       <p v-if="word?.remark" class="remark-text">备注：{{ word.remark }}</p>
+      <WordMasteryPanel v-if="word" :review="word.review" :history="reviewHistory" />
       <WordImageManager
         v-if="word"
         :key="word.id"
@@ -216,6 +217,7 @@
   import ClickableSentence from '../components/ClickableSentence.vue';
   import SpeakButton from '../components/SpeakButton.vue';
   import WordImageManager from '../components/WordImageManager.vue';
+  import WordMasteryPanel from '../components/WordMasteryPanel.vue';
   import { useWordDetail } from '../composables/useWordDetail.js';
   import { getRouteDisplayLabel, getRouteSource } from '../utils/navigationHistory.js';
 
@@ -245,6 +247,7 @@
     wordDialogVisible,
     wordForm,
     savingWord,
+    reviewHistory,
     regeneratingExampleId,
     openWordDialog,
     handleSaveWord,

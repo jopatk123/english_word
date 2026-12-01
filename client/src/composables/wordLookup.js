@@ -1,5 +1,6 @@
 import { markRaw, reactive } from 'vue';
 import { addPassageWord, createWord, lookupWord } from '../api/index.js';
+import { emptyReview } from '../constants/wordMastery.js';
 import { loadAiSettings } from '../utils/aiSettings.js';
 import { normalizeLookupWord } from '../utils/sentenceTokens.js';
 
@@ -120,7 +121,13 @@ export async function addLookupWordToLibrary() {
       });
       wordId = response?.data?.id ?? null;
     }
-    const saved = { ...result, source: 'library', wordId };
+    const saved = {
+      ...result,
+      source: 'library',
+      wordId,
+      status: 'new',
+      review: emptyReview(),
+    };
     cache.set(result.word, saved);
     if (wordLookupState.word === result.word) {
       wordLookupState.result = saved;

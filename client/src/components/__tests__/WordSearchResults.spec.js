@@ -92,4 +92,26 @@ describe('WordSearchResults', () => {
     await wordLink.trigger('click');
     expect(routerPushMock).toHaveBeenCalledWith('/word/9');
   });
+
+  it('展示单词熟练度', () => {
+    const wrapper = mount(WordSearchResults, {
+      props: {
+        words: [
+          {
+            id: 9,
+            name: 'container',
+            meaning: '容器',
+            roots: [],
+            review: {
+              status: 'learning',
+              reviewCount: 2,
+              lastReviewedAt: '2026-01-01T00:00:00.000Z',
+            },
+          },
+        ],
+      },
+      global: { stubs: globalStubs },
+    });
+    expect(wrapper.text()).toContain('学习中');
+  });
 });

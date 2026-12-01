@@ -289,6 +289,7 @@ describe('GET /words/', () => {
     );
     expect(knownRes.body.data.some((w) => w.id === knownWord.body.data.id)).toBe(true);
     expect(knownRes.body.data[0].status).toBe('known');
+    expect(knownRes.body.data[0].review.status).toBe('known');
 
     const learningRes = await request(app).get(
       `/words/?keyword=${encodeURIComponent(knownWord.body.data.name)}&scope=learning`
@@ -315,6 +316,12 @@ describe('GET /words/:id', () => {
     expect(res.body.data).not.toHaveProperty('imageExt');
     expect(res.body.data).not.toHaveProperty('examples');
     expect(res.body.data.status).toBe('new');
+    expect(res.body.data.review).toMatchObject({
+      status: 'new',
+      reviewCount: 0,
+      successCount: 0,
+      paused: false,
+    });
   });
 
   it('includeExamples=1 返回有上限的例句列表', async () => {
@@ -333,6 +340,44 @@ describe('GET /words/:id', () => {
 
   it('不存在的 id 返回错误', async () => {
     const res = await request(app).get('/words/99999999');
+    expect(res.status).toBeGreaterThanOrEqual(400);
+  });
+});
+
+describe('GET /words/:id/review-history', () => {
+  it('返回最近复习记录', async () => {
+    const created = await createWord();
+    const wordId = created.body.data.id;
+    await ReviewHistory.create({
+      userId,
+      wordId,
+      quality: 4,
+      intervalBefore: 0,
+      intervalAfter: 1,
+      easeFactorBefore: 2.5,
+      easeFactorAfter: 2.65,
+      reviewedAt: new Date('2026-01-02T08:00:00.000Z'),
+    });
+    await ReviewHistory.create({
+      userId,
+      wordId,
+      quality: 2,
+      intervalBefore: 1,
+      intervalAfter: 1,
+      easeFactorBefore: 2.65,
+      easeFactorAfter: 2.5,
+      reviewedAt: new Date('2026-01-03T08:00:00.000Z'),
+    });
+
+    const res = await request(app).get(`/words/${wordId}/review-history?limit=10`);
+    expect(res.status).toBe(200);
+    expect(res.body.data.items).toHaveLength(2);
+    expect(res.body.data.items[0].quality).toBe(2);
+    expect(res.body.data.items[1].quality).toBe(4);
+  });
+
+  it('单词不存在时返回错误', async () => {
+    const res = await request(app).get('/words/99999999/review-history');
     expect(res.status).toBeGreaterThanOrEqual(400);
   });
 });

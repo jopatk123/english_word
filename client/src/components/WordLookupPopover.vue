@@ -12,6 +12,13 @@
       <div class="lookup-head">
         <strong class="lookup-word-title">{{ state.word }}</strong>
         <SpeakButton v-if="state.word" :text="state.word" />
+        <WordMasteryBadge
+          v-if="state.result && !state.loading"
+          :review="state.result.review"
+          :listed="state.result.source === 'library'"
+          variant="tag"
+          show-due
+        />
         <button type="button" class="lookup-close" aria-label="关闭" @click="closeWordLookup">
           ×
         </button>
@@ -22,6 +29,9 @@
       <template v-else-if="state.result">
         <p v-if="state.result.phonetic" class="lookup-phonetic">{{ state.result.phonetic }}</p>
         <p class="lookup-meaning">{{ state.result.meaning }}</p>
+        <p v-if="lookupMasteryMeta" class="lookup-mastery-row lookup-phonetic">
+          {{ lookupMasteryMeta }}
+        </p>
         <ul v-if="state.result.partOfSpeech?.length" class="lookup-senses">
           <li v-for="(item, index) in state.result.partOfSpeech" :key="`${item.type}-${index}`">
             <span class="lookup-pos">{{ item.type }}</span>
@@ -73,6 +83,8 @@
   import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
   import { useRoute, useRouter } from 'vue-router';
   import SpeakButton from './SpeakButton.vue';
+  import WordMasteryBadge from './WordMasteryBadge.vue';
+  import { formatDueHint, successRate } from '../constants/wordMastery.js';
   import {
     addLookupSentenceAsExample,
     addLookupWordToLibrary,
@@ -88,6 +100,18 @@
   const panelStyle = ref({ top: '0px', left: '0px' });
 
   const needsAiSettings = computed(() => state.error.includes('AI 配置'));
+  const lookupMasteryMeta = computed(() => {
+    const review = state.result?.review;
+    if (!review || state.result?.source !== 'library') return '';
+    const parts = [];
+    const count = Number(review.reviewCount) || 0;
+    if (count > 0) parts.push(`复习 ${count} 次`);
+    const rate = successRate(review);
+    if (rate !== null) parts.push(`正确率 ${rate}%`);
+    const due = formatDueHint(review);
+    if (due) parts.push(due);
+    return parts.join(' · ');
+  });
 
   const place = async () => {
     await nextTick();
@@ -204,6 +228,7 @@
   .lookup-head {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 6px;
   }
 

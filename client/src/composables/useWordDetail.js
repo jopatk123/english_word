@@ -3,6 +3,7 @@ import { useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import {
   getWord,
+  getWordReviewHistory,
   getExamples,
   getRoots,
   createWord,
@@ -28,6 +29,7 @@ export function useWordDetail(wordId) {
 
   const word = ref(null);
   const examples = ref([]);
+  const reviewHistory = ref([]);
   const loading = ref(false);
   const examplesLoading = ref(false);
 
@@ -70,6 +72,15 @@ export function useWordDetail(wordId) {
       ElMessage.error('获取单词信息失败');
     } finally {
       loading.value = false;
+    }
+  };
+
+  const fetchReviewHistory = async () => {
+    try {
+      const res = await getWordReviewHistory(wordId, { limit: 10 });
+      reviewHistory.value = Array.isArray(res.data?.items) ? res.data.items : [];
+    } catch {
+      reviewHistory.value = [];
     }
   };
 
@@ -327,7 +338,7 @@ export function useWordDetail(wordId) {
   onMounted(async () => {
     stopAiSettingsSync = subscribeAiSettingsChanges(syncAiSettings);
     aiSettings.value = await refreshAiSettings();
-    await Promise.all([fetchWord(), fetchExamples()]);
+    await Promise.all([fetchWord(), fetchExamples(), fetchReviewHistory()]);
   });
 
   onUnmounted(() => {
@@ -337,6 +348,7 @@ export function useWordDetail(wordId) {
   return {
     word,
     examples,
+    reviewHistory,
     loading,
     examplesLoading,
     rootDialogVisible,

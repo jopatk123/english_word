@@ -13,6 +13,11 @@
             </div>
           </template>
         </el-table-column>
+        <el-table-column label="熟练度" min-width="140">
+          <template #default="{ row }">
+            <WordMasteryBadge :review="row.review" variant="tag" show-due />
+          </template>
+        </el-table-column>
         <el-table-column prop="meaning" label="含义" min-width="150" />
         <el-table-column label="所属词根" min-width="120">
           <template #default="{ row }">
@@ -37,6 +42,7 @@
           <div class="data-card-title">
             <el-link type="primary" @click="goToWordDetail(row.id)">{{ row.name }}</el-link>
             <SpeakButton :text="row.name" />
+            <WordMasteryBadge :review="row.review" variant="tag" show-due />
           </div>
           <div class="data-card-meta">{{ row.meaning }}</div>
           <div class="data-card-meta">
@@ -57,6 +63,7 @@
 <script setup>
   import { useRouter } from 'vue-router';
   import SpeakButton from './SpeakButton.vue';
+  import WordMasteryBadge from './WordMasteryBadge.vue';
 
   defineProps({
     words: {

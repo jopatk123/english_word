@@ -398,6 +398,23 @@ describe('POST /ai/analyze-word', () => {
     expect(res.body.data.existingWord).toBeNull();
   });
 
+  it('已收录单词直接返回熟练度，不调用 AI', async () => {
+    const word = await Word.create({
+      name: `recall${suf().replace(/[^a-z]/g, 'x')}`,
+      meaning: '已收录',
+      userId,
+    });
+    const res = await request(app).post('/ai/analyze-word').send({ word: word.name });
+    expect(res.status).toBe(200);
+    expect(res.body.data.existingWord).toMatchObject({
+      id: word.id,
+      name: word.name,
+      status: 'new',
+    });
+    expect(res.body.data.existingWord.review.status).toBe('new');
+    expect(requestAiJson).not.toHaveBeenCalled();
+  });
+
   it('单词非法时返回 400', async () => {
     const res = await request(app)
       .post('/ai/analyze-word')
@@ -581,6 +598,8 @@ describe('POST /ai/lookup-word', () => {
       source: 'library',
     });
     expect(res.body.data.wordId).toEqual(expect.any(Number));
+    expect(res.body.data.status).toBe('new');
+    expect(res.body.data.review).toMatchObject({ status: 'new', reviewCount: 0 });
     expect(requestAiJson).not.toHaveBeenCalled();
   });
 

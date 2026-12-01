@@ -4,6 +4,12 @@
     <el-alert type="success" :closable="false" show-icon>
       <template #title>
         单词 <strong>{{ localExistingWord.name }}</strong> 已存在
+        <WordMasteryBadge
+          :review="localExistingWord.review"
+          variant="tag"
+          show-due
+          style="margin-left: 8px"
+        />
         <template v-if="localExistingWord.roots?.length"> ，关联词根： </template>
         <span v-for="(root, idx) in localExistingWord.roots || []" :key="root.id">
           <el-link type="primary" @click="$router.push(`/root/${root.id}`)">{{
@@ -220,6 +226,7 @@
   import { createRoot, createWord, createExample, getRoots } from '../../api/index.js';
   import ClickableSentence from '../ClickableSentence.vue';
   import SpeakButton from '../SpeakButton.vue';
+  import WordMasteryBadge from '../WordMasteryBadge.vue';
 
   const props = defineProps({
     wordResult: { type: Object, required: true },

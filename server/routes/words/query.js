@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { Op, fn, col } from 'sequelize';
-import { Word, Root, WordRoot, Example, WordReview } from '../../models/index.js';
+import { Word, Root, WordRoot, Example, WordReview, ReviewHistory } from '../../models/index.js';
 import { success, successList, error, handleRouteError } from '../../utils/response.js';
 import { buildKeywordSearch } from '../../utils/search.js';
 import { REVIEW_STATUS } from '../../utils/srs.js';
@@ -12,7 +12,7 @@ import {
   pushWhereAnd,
 } from '../../utils/vocabFilters.js';
 import { parseOptionalBool, parseOptionalInt, clampInt } from '../../utils/queryFlags.js';
-import { serializeWord } from '../../utils/wordSerialize.js';
+import { serializeWord, WORD_REVIEW_SUMMARY_ATTRIBUTES } from '../../utils/wordSerialize.js';
 
 const router = Router();
 
@@ -29,7 +29,7 @@ const buildReviewInclude = (userId, { status, scope }) => {
   const include = {
     model: WordReview,
     as: 'reviews',
-    attributes: ['status'],
+    attributes: [...WORD_REVIEW_SUMMARY_ATTRIBUTES],
     where: { userId },
     required: false,
   };
@@ -184,6 +184,42 @@ router.get('/', async (req, res) => {
   }
 });
 
+// 单个单词最近的复习记录（详情页答题走势）
+router.get('/:id/review-history', async (req, res) => {
+  try {
+    const word = await Word.findOne({
+      where: { id: req.params.id, userId: req.userId },
+      attributes: ['id'],
+    });
+    if (!word) return error(res, '单词不存在', 404);
+
+    const limit = clampInt(parseOptionalInt(req.query.limit) || 10, {
+      min: 1,
+      max: 20,
+      fallback: 10,
+    });
+    const rows = await ReviewHistory.findAll({
+      where: { userId: req.userId, wordId: word.id },
+      attributes: ['id', 'quality', 'reviewedAt', 'intervalAfter'],
+      order: [
+        ['reviewed_at', 'DESC'],
+        ['id', 'DESC'],
+      ],
+      limit,
+    });
+    success(res, {
+      items: rows.map((row) => ({
+        id: row.id,
+        quality: row.quality,
+        reviewedAt: row.reviewedAt,
+        intervalAfter: row.intervalAfter,
+      })),
+    });
+  } catch (e) {
+    handleRouteError(res, e);
+  }
+});
+
 // 获取单个单词详情
 router.get('/:id', async (req, res) => {
   try {
@@ -208,13 +244,13 @@ router.get('/:id', async (req, res) => {
         {
           model: WordReview,
           as: 'reviews',
-          attributes: ['status'],
+          attributes: [...WORD_REVIEW_SUMMARY_ATTRIBUTES],
           where: { userId: req.userId },
           required: false,
         },
       ],
     });
-    if (!word) return error(res, '单词不存在');
+    if (!word) return error(res, '单词不存在', 404);
 
     const extra = { exampleCount: await Example.count({ where: { wordId: word.id } }) };
     if (includeExamples) {

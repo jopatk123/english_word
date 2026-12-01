@@ -67,6 +67,11 @@
           <el-table-column prop="meaning" label="含义" min-width="150" />
           <el-table-column prop="phonetic" label="音标" min-width="120" />
           <el-table-column prop="exampleCount" label="例句数" width="90" align="center" />
+          <el-table-column label="熟练度" min-width="140">
+            <template #default="{ row }">
+              <WordMasteryBadge :review="row.review" variant="tag" show-due />
+            </template>
+          </el-table-column>
           <el-table-column prop="remark" label="备注" min-width="130" show-overflow-tooltip />
           <el-table-column label="操作" width="200" align="center">
             <template #default="{ row }">
@@ -92,6 +97,7 @@
                 <strong>{{ row.name }}</strong>
               </el-link>
               <SpeakButton :text="row.name" />
+              <WordMasteryBadge :review="row.review" variant="tag" show-due />
             </div>
             <div class="data-card-meta">
               {{ row.meaning }}
@@ -172,6 +178,7 @@
   import { ref, computed, nextTick, onMounted } from 'vue';
   import { useRoute, useRouter } from 'vue-router';
   import { ElMessage, ElMessageBox } from 'element-plus';
+  import WordMasteryBadge from '../components/WordMasteryBadge.vue';
   import {
     getRoot,
     getRoots,

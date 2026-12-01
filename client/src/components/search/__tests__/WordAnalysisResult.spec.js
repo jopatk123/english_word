@@ -114,7 +114,8 @@ describe('WordAnalysisResult', () => {
       const wrapper = createWrapper(wordResult);
       expect(wrapper.find('.el-alert-stub').exists()).toBe(true);
       const text = wrapper.find('.el-alert-stub').text().replace(/\s+/g, '');
-      expect(text).toContain('单词run已存在点击查看详情');
+      expect(text).toContain('单词run已存在');
+      expect(text).toContain('点击查看详情');
       expect(text).not.toContain('关联词根：');
     });
 
