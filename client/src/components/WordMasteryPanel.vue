@@ -30,7 +30,11 @@
 
     <div class="word-mastery-history">
       <span class="word-mastery-history-label">最近答题</span>
-      <ol v-if="history.length" class="word-mastery-ticks">
+      <p v-if="historyStatus === 'loading'" class="word-mastery-history-empty">正在加载复习记录…</p>
+      <p v-else-if="historyStatus === 'error'" class="word-mastery-history-empty">
+        复习记录加载失败
+      </p>
+      <ol v-else-if="history.length" class="word-mastery-ticks">
         <li
           v-for="item in history"
           :key="item.id"
@@ -64,6 +68,10 @@
     history: {
       type: Array,
       default: () => [],
+    },
+    historyStatus: {
+      type: String,
+      default: 'loaded',
     },
   });
 

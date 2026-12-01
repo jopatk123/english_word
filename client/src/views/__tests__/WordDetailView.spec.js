@@ -1,4 +1,4 @@
-import { mount } from '@vue/test-utils';
+import { flushPromises as settleRequests, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import WordDetailView from '../WordDetailView.vue';
 
@@ -228,6 +228,27 @@ describe('WordDetailView', () => {
     expect(wrapper.text()).toContain('学习情况');
     expect(wrapper.text()).toContain('复习中');
     expect(wrapper.text()).toContain('83%');
+  });
+
+  it('分别提示复习历史正在加载和请求失败', async () => {
+    let rejectHistory;
+    getWordReviewHistoryMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve, reject) => {
+          rejectHistory = reject;
+        })
+    );
+    const wrapper = await createWrapper();
+    await settleRequests();
+
+    expect(wrapper.text()).toContain('正在加载复习记录');
+    expect(wrapper.text()).not.toContain('还没有复习记录');
+
+    rejectHistory(new Error('Unavailable'));
+    await settleRequests();
+
+    expect(wrapper.text()).toContain('复习记录加载失败');
+    expect(wrapper.text()).not.toContain('还没有复习记录');
   });
 
   it('重新生成时会排除当前已有例句并覆盖当前例句', async () => {

@@ -1,5 +1,5 @@
 import { Word, WordLookup, WordReview } from '../models/index.js';
-import { serializeReview } from '../utils/wordSerialize.js';
+import { serializeReview, WORD_REVIEW_SUMMARY_ATTRIBUTES } from '../utils/wordSerialize.js';
 
 const LOOKUP_WORD_PATTERN = /^[a-z]+(?:[-'][a-z]+)*$/;
 
@@ -48,6 +48,7 @@ export async function findLibraryLookup(userId, word) {
       {
         model: WordReview,
         as: 'reviews',
+        attributes: [...WORD_REVIEW_SUMMARY_ATTRIBUTES],
         where: { userId },
         required: false,
       },

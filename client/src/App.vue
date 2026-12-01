@@ -31,7 +31,7 @@
       </div>
     </el-header>
     <el-main class="app-main">
-      <router-view />
+      <router-view :key="route.name === 'WordDetail' ? route.path : undefined" />
     </el-main>
     <WordLookupPopover />
     <AppMobileNav

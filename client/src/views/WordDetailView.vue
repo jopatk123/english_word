@@ -40,7 +40,12 @@
         <span v-if="!word?.roots?.length">无</span>
       </p>
       <p v-if="word?.remark" class="remark-text">备注：{{ word.remark }}</p>
-      <WordMasteryPanel v-if="word" :review="word.review" :history="reviewHistory" />
+      <WordMasteryPanel
+        v-if="word"
+        :review="word.review"
+        :history="reviewHistory"
+        :history-status="reviewHistoryStatus"
+      />
       <WordImageManager
         v-if="word"
         :key="word.id"
@@ -248,6 +253,7 @@
     wordForm,
     savingWord,
     reviewHistory,
+    reviewHistoryStatus,
     regeneratingExampleId,
     openWordDialog,
     handleSaveWord,

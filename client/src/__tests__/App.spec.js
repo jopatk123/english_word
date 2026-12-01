@@ -3,7 +3,7 @@ import { reactive, nextTick } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../App.vue';
 
-const routeMock = reactive({ path: '/' });
+const routeMock = reactive({ path: '/', name: 'Home' });
 const routerPushMock = vi.fn();
 
 const {
@@ -105,6 +105,7 @@ describe('App', () => {
     vi.clearAllMocks();
     vi.stubGlobal('localStorage', createStorage());
     routeMock.path = '/';
+    routeMock.name = 'Home';
     localStorage.setItem('user', JSON.stringify({ username: 'Alice' }));
   });
 
@@ -145,6 +146,19 @@ describe('App', () => {
 
     expect(wrapper.find('.app-container').classes()).toContain('is-study-session');
 
+    wrapper.unmount();
+  });
+
+  it('remounts word details when navigating directly to a different word', async () => {
+    routeMock.name = 'WordDetail';
+    routeMock.path = '/word/1';
+    const wrapper = mount(App, { global: { stubs: globalStubs } });
+    const firstView = wrapper.get('.router-view-stub').element;
+
+    routeMock.path = '/word/2';
+    await nextTick();
+
+    expect(wrapper.get('.router-view-stub').element).not.toBe(firstView);
     wrapper.unmount();
   });
 

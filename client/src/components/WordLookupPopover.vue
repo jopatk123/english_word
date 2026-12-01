@@ -84,7 +84,7 @@
   import { useRoute, useRouter } from 'vue-router';
   import SpeakButton from './SpeakButton.vue';
   import WordMasteryBadge from './WordMasteryBadge.vue';
-  import { formatDueHint, successRate } from '../constants/wordMastery.js';
+  import { successRate } from '../constants/wordMastery.js';
   import {
     addLookupSentenceAsExample,
     addLookupWordToLibrary,
@@ -108,8 +108,6 @@
     if (count > 0) parts.push(`复习 ${count} 次`);
     const rate = successRate(review);
     if (rate !== null) parts.push(`正确率 ${rate}%`);
-    const due = formatDueHint(review);
-    if (due) parts.push(due);
     return parts.join(' · ');
   });
 

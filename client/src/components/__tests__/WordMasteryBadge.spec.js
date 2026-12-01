@@ -33,4 +33,14 @@ describe('WordMasteryBadge', () => {
     });
     expect(wrapper.text()).toContain('待复习');
   });
+
+  it('暂停时只显示一个暂停标记', () => {
+    const wrapper = mount(WordMasteryBadge, {
+      props: { showDue: true, review: emptyReview({ status: 'review', paused: true }) },
+    });
+
+    expect(wrapper.findAll('.word-mastery-chip')).toHaveLength(1);
+    expect(wrapper.get('.word-mastery-chip').text()).toBe('暂停');
+    expect(wrapper.attributes('title')).toBe('复习中 · 已暂停');
+  });
 });

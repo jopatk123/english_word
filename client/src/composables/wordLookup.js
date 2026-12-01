@@ -4,7 +4,6 @@ import { emptyReview } from '../constants/wordMastery.js';
 import { loadAiSettings } from '../utils/aiSettings.js';
 import { normalizeLookupWord } from '../utils/sentenceTokens.js';
 
-const cache = new Map();
 let requestSeq = 0;
 
 export const wordLookupState = reactive({
@@ -22,7 +21,6 @@ export const wordLookupState = reactive({
 });
 
 export function clearWordLookupSession() {
-  cache.clear();
   requestSeq += 1;
   wordLookupState.visible = false;
   wordLookupState.anchor = null;
@@ -61,13 +59,6 @@ export async function openWordLookup({ word, sentence = '', anchor, context = nu
   wordLookupState.exampleSaved = false;
   wordLookupState.error = '';
 
-  const cached = cache.get(normalized);
-  if (cached) {
-    wordLookupState.result = cached;
-    wordLookupState.loading = false;
-    return;
-  }
-
   wordLookupState.result = null;
   wordLookupState.loading = true;
   try {
@@ -80,7 +71,6 @@ export async function openWordLookup({ word, sentence = '', anchor, context = nu
       wordLookupState.error = '查词结果无效，请重试';
       return;
     }
-    cache.set(normalized, data);
     wordLookupState.result = data;
   } catch (error) {
     if (seq !== requestSeq) return;
@@ -128,7 +118,6 @@ export async function addLookupWordToLibrary() {
       status: 'new',
       review: emptyReview(),
     };
-    cache.set(result.word, saved);
     if (wordLookupState.word === result.word) {
       wordLookupState.result = saved;
     }

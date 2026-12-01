@@ -20,7 +20,6 @@
     WORD_MASTERY_DOT_COUNT,
     formatDueHint,
     getMasteryLevel,
-    isReviewDue,
     masteryTooltip,
   } from '../constants/wordMastery.js';
 
@@ -46,8 +45,8 @@
 
   const level = computed(() => getMasteryLevel(props.review, { listed: props.listed }));
   const due = computed(() => {
-    if (!props.showDue || !props.listed) return '';
-    return isReviewDue(props.review) ? '待复习' : formatDueHint(props.review);
+    if (!props.showDue || !props.listed || props.review?.paused) return '';
+    return formatDueHint(props.review);
   });
   const tooltip = computed(() => masteryTooltip(props.review, { listed: props.listed }));
 </script>

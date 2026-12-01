@@ -22,8 +22,8 @@ describe('wordLookup', () => {
     clearWordLookupSession();
   });
 
-  it('查询成功后写入会话缓存，再次点击不再请求', async () => {
-    lookupWord.mockResolvedValue({
+  it('再次点词会读取最新的词库状态和熟练度', async () => {
+    lookupWord.mockResolvedValueOnce({
       data: {
         word: 'parcel',
         phonetic: '/ˈpɑːsl/',
@@ -31,6 +31,15 @@ describe('wordLookup', () => {
         partOfSpeech: [{ type: 'n.', meaning: '包裹' }],
         source: 'ai',
         wordId: null,
+      },
+    });
+    lookupWord.mockResolvedValueOnce({
+      data: {
+        word: 'parcel',
+        meaning: '包裹',
+        source: 'library',
+        wordId: 42,
+        review: { status: 'review', reviewCount: 3 },
       },
     });
 
@@ -45,8 +54,12 @@ describe('wordLookup', () => {
     expect(wordLookupState.result.meaning).toBe('包裹');
 
     await openWordLookup({ word: 'parcel', sentence: 'Another sentence.', anchor: anchor() });
-    expect(lookupWord).toHaveBeenCalledTimes(1);
+    expect(lookupWord).toHaveBeenCalledTimes(2);
     expect(wordLookupState.sentence).toBe('Another sentence.');
+    expect(wordLookupState.result).toMatchObject({
+      source: 'library',
+      review: { status: 'review', reviewCount: 3 },
+    });
   });
 
   it('加入词库后改为词库来源', async () => {

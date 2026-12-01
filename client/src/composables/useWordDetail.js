@@ -30,6 +30,7 @@ export function useWordDetail(wordId) {
   const word = ref(null);
   const examples = ref([]);
   const reviewHistory = ref([]);
+  const reviewHistoryStatus = ref('loading');
   const loading = ref(false);
   const examplesLoading = ref(false);
 
@@ -78,9 +79,15 @@ export function useWordDetail(wordId) {
   const fetchReviewHistory = async () => {
     try {
       const res = await getWordReviewHistory(wordId, { limit: 10 });
-      reviewHistory.value = Array.isArray(res.data?.items) ? res.data.items : [];
+      const items = res.data?.items;
+      if (Array.isArray(items)) {
+        reviewHistory.value = items;
+        reviewHistoryStatus.value = 'loaded';
+      } else {
+        reviewHistoryStatus.value = 'error';
+      }
     } catch {
-      reviewHistory.value = [];
+      reviewHistoryStatus.value = 'error';
     }
   };
 
@@ -349,6 +356,7 @@ export function useWordDetail(wordId) {
     word,
     examples,
     reviewHistory,
+    reviewHistoryStatus,
     loading,
     examplesLoading,
     rootDialogVisible,

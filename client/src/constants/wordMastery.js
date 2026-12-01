@@ -147,7 +147,6 @@ export function streakProgress(review) {
 export function masteryTooltip(review, options) {
   const level = getMasteryLevel(review, options);
   const parts = [level.label];
-  if (review?.paused) parts.push('已暂停');
   const due = formatDueHint(review);
   if (due) parts.push(due);
   return parts.join(' · ');
