@@ -13,9 +13,20 @@ export function useLocalWordSearch({ debounceMs = LOCAL_WORD_SEARCH_DEBOUNCE_MS 
   let searchTimer = null;
   let generation = 0;
 
+  const invalidateSearch = () => {
+    clearTimeout(searchTimer);
+    generation += 1;
+  };
+
+  const resetSearch = () => {
+    invalidateSearch();
+    wordResults.value = [];
+  };
+
   const searchWords = async (keyword) => {
     const trimmed = typeof keyword === 'string' ? keyword.trim() : '';
-    const current = ++generation;
+    invalidateSearch();
+    const current = generation;
 
     if (!trimmed) {
       wordResults.value = [];
@@ -36,27 +47,20 @@ export function useLocalWordSearch({ debounceMs = LOCAL_WORD_SEARCH_DEBOUNCE_MS 
     }
   };
 
-  const cancelScheduledSearch = () => {
-    clearTimeout(searchTimer);
-    searchTimer = null;
-  };
-
   const scheduleSearch = (keyword) => {
-    cancelScheduledSearch();
+    resetSearch();
+    if (typeof keyword !== 'string' || !keyword.trim()) return;
     searchTimer = setTimeout(() => {
       void searchWords(keyword);
     }, debounceMs);
   };
 
-  onUnmounted(() => {
-    cancelScheduledSearch();
-    generation += 1;
-  });
+  onUnmounted(invalidateSearch);
 
   return {
     wordResults,
     searchWords,
     scheduleSearch,
-    cancelScheduledSearch,
+    resetSearch,
   };
 }

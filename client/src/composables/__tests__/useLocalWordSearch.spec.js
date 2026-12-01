@@ -125,4 +125,24 @@ describe('useLocalWordSearch', () => {
     expect(result.wordResults.value).toEqual([{ id: 2, name: 'container' }]);
     wrapper.unmount();
   });
+
+  it('输入新关键字时立即废弃旧请求，即使新请求还在防抖等待', async () => {
+    let resolveOld;
+    getWordsMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveOld = resolve;
+        })
+    );
+    const { result, wrapper } = mountComposable();
+
+    const oldSearch = result.searchWords('old');
+    result.scheduleSearch('new');
+    resolveOld({ data: [{ id: 1, name: 'old' }] });
+
+    expect(await oldSearch).toBeNull();
+    expect(result.wordResults.value).toEqual([]);
+    expect(getWordsMock).toHaveBeenCalledTimes(1);
+    wrapper.unmount();
+  });
 });

@@ -1,5 +1,5 @@
 import { mount } from '@vue/test-utils';
-import { computed, h, inject, provide, reactive } from 'vue';
+import { reactive } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import SearchView from '../SearchView.vue';
 import { LOCAL_WORD_SEARCH_DEBOUNCE_MS } from '../../composables/useLocalWordSearch.js';
@@ -84,49 +84,10 @@ const globalStubs = {
     props: ['modelValue'],
     emits: ['update:modelValue', 'clear', 'input'],
     template:
-      '<div class="el-input-stub"><input class="el-input-inner" :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value); $emit(\'input\', $event.target.value)" /><slot name="prefix" /><slot name="append" /></div>',
+      '<div class="el-input-stub"><input class="el-input-inner" :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value); $emit(\'input\', $event.target.value)" /><button class="clear-input" @click="$emit(\'update:modelValue\', \'\'); $emit(\'clear\'); $emit(\'input\', \'\')" /><slot name="prefix" /><slot name="append" /></div>',
   },
   SpeakButton: { template: '<span class="speak-button-stub" />' },
-  'el-table': {
-    name: 'ElTableStub',
-    props: ['data'],
-    setup(props, { slots }) {
-      provide(
-        'elTableData',
-        computed(() => props.data ?? [])
-      );
-      return () => h('div', { class: 'el-table-stub' }, slots.default?.());
-    },
-  },
-  'el-table-column': {
-    props: ['prop', 'type'],
-    setup(props, { slots }) {
-      const elTableData = inject(
-        'elTableData',
-        computed(() => [])
-      );
-      return () => {
-        if (props.type === 'selection') return null;
-        return h(
-          'div',
-          { class: 'el-table-column-stub' },
-          elTableData.value.map((row, index) => {
-            if (slots.default) {
-              return h(
-                'div',
-                { key: row?.id ?? index, class: 'el-table-row-stub' },
-                slots.default({ row })
-              );
-            }
-            if (props.prop) {
-              return h('span', { key: row?.id ?? index }, row?.[props.prop]);
-            }
-            return null;
-          })
-        );
-      };
-    },
-  },
+  'el-table': true,
   'el-link': {
     emits: ['click'],
     template: '<button class="el-link-stub" @click="$emit(\'click\')"><slot /></button>',
@@ -342,5 +303,44 @@ describe('SearchView', () => {
     expect(routerPushMock).toHaveBeenCalledWith('/word/9');
     expect(analyzeWordMock).not.toHaveBeenCalled();
     vi.useRealTimers();
+  });
+
+  it('清空输入后，尚未完成的词库查询和 AI 分析都不会恢复结果', async () => {
+    let resolveWords;
+    let resolveAnalysis;
+    getWordsMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveWords = resolve;
+        })
+    );
+    analyzeWordMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveAnalysis = resolve;
+        })
+    );
+
+    const wrapper = await createWrapper();
+    await wrapper.find('input.el-input-inner').setValue('engine');
+    await wrapper.find('.el-btn').trigger('click');
+    await wrapper.find('.clear-input').trigger('click');
+    resolveWords({ data: [{ id: 1, name: 'engine' }] });
+    resolveAnalysis({ data: { analysis: { word: 'engine' } } });
+    await flushPromises();
+
+    expect(wrapper.find('.search-results').exists()).toBe(false);
+    expect(wrapper.vm.wordResult).toBeNull();
+    expect(speakMock).not.toHaveBeenCalled();
+  });
+
+  it('提交中文释义时直接查询词库', async () => {
+    const wrapper = await createWrapper();
+    await wrapper.find('input.el-input-inner').setValue('容器');
+    await wrapper.find('.el-btn').trigger('click');
+
+    expect(getWordsMock).toHaveBeenCalledExactlyOnceWith({ keyword: '容器' });
+    expect(analyzeWordMock).not.toHaveBeenCalled();
+    expect(analyzeSentenceMock).not.toHaveBeenCalled();
   });
 });

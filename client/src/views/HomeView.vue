@@ -20,7 +20,7 @@
       </el-input>
     </div>
 
-    <WordSearchResults v-if="searchKeyword" :words="wordResults" />
+    <WordSearchResults :words="wordResults" />
 
     <!-- 词根列表 -->
     <div class="root-section has-mobile-cards">
@@ -159,7 +159,7 @@
   const roots = ref([]);
   const loading = ref(false);
   const searchKeyword = ref('');
-  const { wordResults, searchWords, cancelScheduledSearch } = useLocalWordSearch();
+  const { wordResults, searchWords, resetSearch } = useLocalWordSearch();
   const rootTableRef = ref(null);
   const selectedRoots = ref([]);
   const batchDeleting = ref(false);
@@ -169,6 +169,7 @@
   const rootForm = ref({ name: '', meaning: '', remark: '' });
   const saving = ref(false);
   let searchTimer = null;
+  let rootRequest = 0;
 
   const isSingleEnglishWord = (value) => /^[a-zA-Z-]+$/.test(value.trim());
 
@@ -183,38 +184,40 @@
   };
 
   const fetchRoots = async (keyword) => {
+    const request = ++rootRequest;
     loading.value = true;
     try {
       const res = await getRoots(keyword);
-      roots.value = res.data;
+      if (request === rootRequest) roots.value = res.data;
     } catch {
-      roots.value = [];
-      ElMessage.error('获取词根列表失败');
+      if (request === rootRequest) {
+        roots.value = [];
+        ElMessage.error('获取词根列表失败');
+      }
     } finally {
-      await clearRootSelection();
-      loading.value = false;
+      if (request === rootRequest) {
+        loading.value = false;
+        await clearRootSelection();
+      }
     }
-  };
-
-  const performSearch = async (keyword) => {
-    if (!keyword) {
-      roots.value = [];
-      wordResults.value = [];
-      return { roots: [], words: [] };
-    }
-
-    const [_, words] = await Promise.all([fetchRoots(keyword), searchWords(keyword)]);
-    return {
-      roots: roots.value,
-      words,
-    };
   };
 
   const onSearch = () => {
-    cancelScheduledSearch();
     clearTimeout(searchTimer);
+    resetSearch();
+    rootRequest += 1;
+    loading.value = false;
+
+    const keyword = searchKeyword.value.trim();
+    if (!keyword) {
+      roots.value = [];
+      void clearRootSelection();
+      return;
+    }
+
     searchTimer = setTimeout(() => {
-      void performSearch(searchKeyword.value);
+      void fetchRoots(keyword);
+      void searchWords(keyword);
     }, LOCAL_WORD_SEARCH_DEBOUNCE_MS);
   };
 
@@ -226,16 +229,16 @@
   const triggerSearch = async () => {
     const kw = searchKeyword.value.trim();
     if (!kw) return;
-    cancelScheduledSearch();
     clearTimeout(searchTimer);
 
+    const rootsTask = fetchRoots(kw);
+    const wordsTask = searchWords(kw);
     if (!isSingleEnglishWord(kw)) {
-      await performSearch(kw);
+      await Promise.all([rootsTask, wordsTask]);
       return;
     }
 
-    const rootsTask = fetchRoots(kw);
-    const words = await searchWords(kw);
+    const words = await wordsTask;
     if (words && !hasExactWordMatch(kw, words)) {
       router.push({ path: '/search', query: { q: kw } });
       return;
@@ -245,10 +248,6 @@
   };
 
   const router = useRouter();
-
-  const goToWordDetail = (wordId) => {
-    router.push(`/word/${wordId}`);
-  };
 
   const goToRootDetail = (rootId) => {
     router.push(`/root/${rootId}`);
@@ -403,6 +402,7 @@
 
   onUnmounted(() => {
     clearTimeout(searchTimer);
+    rootRequest += 1;
   });
 </script>
 

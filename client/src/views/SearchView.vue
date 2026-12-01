@@ -22,7 +22,7 @@
           placeholder="输入英文单词或句子..."
           size="large"
           clearable
-          @input="onLocalInput"
+          @input="scheduleSearch"
           @clear="clearResults"
         >
           <template #prefix>
@@ -34,13 +34,13 @@
         </el-input>
       </el-form>
 
-      <WordSearchResults :words="wordResults" />
+      <WordSearchResults class="local-search-results" :words="wordResults" />
 
       <el-alert
         v-if="!ready"
         type="warning"
         :closable="false"
-        title="尚未完成 AI 配置，请先前往 AI 配置页面设置后再使用搜索功能。"
+        title="可直接搜索个人词库。使用 AI 分析前，请先完成 AI 配置。"
         show-icon
         style="margin-top: 16px"
       />
@@ -111,17 +111,20 @@
   };
 
   const searchInput = ref('');
-  const { wordResults, searchWords, scheduleSearch, cancelScheduledSearch } = useLocalWordSearch();
+  const { wordResults, searchWords, scheduleSearch, resetSearch } = useLocalWordSearch();
   const loading = ref(false);
   const errorMsg = ref('');
   const searchMode = ref('');
   const wordResult = ref(null);
   const sentenceResult = ref(null);
   const regeneratingExampleIndex = ref(-1);
+  let aiSearchRequest = 0;
 
   const isWord = (input) => /^[a-zA-Z-]+$/.test(input.trim());
 
   const clearAiResults = () => {
+    aiSearchRequest += 1;
+    loading.value = false;
     searchMode.value = '';
     wordResult.value = null;
     sentenceResult.value = null;
@@ -131,13 +134,7 @@
 
   const clearResults = () => {
     clearAiResults();
-    cancelScheduledSearch();
-    wordResults.value = [];
-  };
-
-  const onLocalInput = (value) => {
-    const keyword = typeof value === 'string' ? value : searchInput.value;
-    scheduleSearch(keyword);
+    resetSearch();
   };
 
   const handleRegenerateExample = async ({ index }) => {
@@ -186,24 +183,22 @@
       return ElMessage.warning('请输入要搜索的内容');
     }
 
-    if (!/[a-zA-Z]/.test(input)) {
-      return ElMessage.warning('请输入英文单词或句子');
-    }
-
-    cancelScheduledSearch();
     void searchWords(input);
+    clearAiResults();
+    if (!/[a-zA-Z]/.test(input)) return;
 
     if (!ready.value) {
       return ElMessage.warning('请先完成 AI 配置');
     }
 
-    clearAiResults();
+    const request = aiSearchRequest;
     loading.value = true;
 
     try {
       if (isWord(input)) {
         searchMode.value = 'word';
         const res = await analyzeWord(input, settings.value);
+        if (request !== aiSearchRequest) return;
         wordResult.value = res.data;
         const spokenWord = res.data?.analysis?.word?.trim() || input;
         if (spokenWord) {
@@ -212,14 +207,15 @@
       } else {
         searchMode.value = 'sentence';
         const res = await analyzeSentence(input, settings.value);
-        sentenceResult.value = res.data;
+        if (request === aiSearchRequest) sentenceResult.value = res.data;
       }
     } catch (e) {
+      if (request !== aiSearchRequest) return;
       errorMsg.value =
         e?.response?.data?.msg ||
         (e?.code === 'ECONNABORTED' ? 'AI 请求超时，请稍后重试' : '搜索分析失败，请重试');
     } finally {
-      loading.value = false;
+      if (request === aiSearchRequest) loading.value = false;
     }
   };
 
@@ -244,6 +240,7 @@
   );
 
   onUnmounted(() => {
+    aiSearchRequest += 1;
     stopAiSettingsSync();
   });
 </script>
@@ -253,7 +250,7 @@
     max-width: 600px;
   }
 
-  .search-form + :deep(.search-results) {
+  .local-search-results {
     margin-top: 16px;
     padding: 0;
     background: transparent;

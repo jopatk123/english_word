@@ -51,9 +51,9 @@ const globalStubs = {
   },
   'el-input': {
     props: ['modelValue'],
-    emits: ['update:modelValue', 'clear', 'keyup.enter'],
+    emits: ['update:modelValue', 'clear', 'input', 'keyup.enter'],
     template:
-      '<div class="el-input-stub"><input class="el-input-inner" :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" /><div class="el-input-prefix"><slot name="prefix" /></div><div class="el-input-append"><slot name="append" /></div></div>',
+      '<div class="el-input-stub"><input class="el-input-inner" :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value); $emit(\'input\', $event.target.value)" /><div class="el-input-prefix"><slot name="prefix" /></div><div class="el-input-append"><slot name="append" /></div></div>',
   },
   'el-button': {
     props: ['disabled', 'loading'],
@@ -208,6 +208,41 @@ describe('HomeView', () => {
     expect(getWordsMock).toHaveBeenCalledWith({ keyword: 'tunnel' });
     expect(routerPushMock).toHaveBeenCalledWith({ path: '/search', query: { q: 'tunnel' } });
 
+    wrapper.unmount();
+  });
+
+  it('ignores old search responses and AI fallback after the keyword changes', async () => {
+    const wrapper = mount(HomeView, {
+      global: { stubs: globalStubs, directives: { loading: () => {} } },
+    });
+    await flushPromises();
+
+    let resolveRoots;
+    let resolveWords;
+    getRootsMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveRoots = resolve;
+        })
+    );
+    getWordsMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveWords = resolve;
+        })
+    );
+
+    const input = wrapper.find('input.el-input-inner');
+    await input.setValue('tunnel');
+    await wrapper.find('.el-input-append .el-button-stub').trigger('click');
+    await input.setValue('container');
+    resolveRoots({ data: [{ id: 1, name: 'old-root' }] });
+    resolveWords({ data: [{ id: 2, name: 'tunneled' }] });
+    await flushPromises();
+
+    expect(wrapper.text()).not.toContain('old-root');
+    expect(wrapper.text()).not.toContain('tunneled');
+    expect(routerPushMock).not.toHaveBeenCalled();
     wrapper.unmount();
   });
 
