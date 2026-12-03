@@ -59,7 +59,7 @@ describe('GET /review/due 补足规则', () => {
     });
 
     // rawDue=0, learning=6, minDueCount=ceil(6/3)=2, need=2
-    const res = await request(app).get('/review/due');
+    const res = await request(app).get('/review/due?scope=practice');
     expect(res.status).toBe(200);
     expect(res.body.data.length).toBe(2);
 
@@ -114,7 +114,7 @@ describe('GET /review/due 补足规则', () => {
 
       // rawDue=0, learning=4, minDueCount=ceil(4/3)=2, need=2
       // 预期排序：C(NULL) → D(上周) → B(前天) → A(昨天)，取前 2 个
-      const res = await request(app).get('/review/due');
+      const res = await request(app).get('/review/due?scope=practice');
       expect(res.status).toBe(200);
       expect(res.body.data.length).toBe(2);
       const ids = res.body.data.map((r) => r.wordId);
@@ -170,7 +170,7 @@ describe('GET /review/due 补足规则', () => {
     });
 
     // rawDue=3, learning=9, minDueCount=ceil(9/3)=3, need=0
-    const res = await request(app).get('/review/due');
+    const res = await request(app).get('/review/due?scope=practice');
     expect(res.status).toBe(200);
     expect(res.body.data.length).toBe(3);
 
@@ -221,7 +221,7 @@ describe('GET /review/due 补足规则', () => {
     });
 
     // rawDue=1, learning=6, minDueCount=ceil(6/3)=2, need=1
-    const res = await request(app).get('/review/due');
+    const res = await request(app).get('/review/due?scope=practice');
     expect(res.status).toBe(200);
     expect(res.body.data.length).toBe(2);
 
@@ -258,7 +258,7 @@ describe('GET /review/due 补足规则', () => {
 
     // rawDue=0, learning=6, minDueCount=2, need=2, mergedIds=2
     // limit=1 应只返回 1 条
-    const res = await request(app).get('/review/due?limit=1');
+    const res = await request(app).get('/review/due?scope=practice&limit=1');
     expect(res.status).toBe(200);
     expect(res.body.data.length).toBe(1);
   });
@@ -339,7 +339,7 @@ describe('GET /review/due 补足规则', () => {
 
     // learning=5，minDue=2，真到期=3 >= 2，补足关闭。
     // 防饿死名额 ceil(2*0.15)=1，只注入最久未复习的非 known。
-    const res = await request(app).get('/review/due');
+    const res = await request(app).get('/review/due?scope=practice');
     expect(res.status).toBe(200);
     const ids = res.body.data.map((item) => item.wordId);
     expect(ids).toHaveLength(4);
@@ -350,7 +350,7 @@ describe('GET /review/due 补足规则', () => {
 
     const stats = await request(app).get('/review/stats');
     expect(stats.status).toBe(200);
-    expect(stats.body.data.due).toBe(ids.length);
+    expect(stats.body.data.due).toBe(3);
     expect(stats.body.data.overdue).toBe(3);
     expect(stats.body.data.todayDue).toBe(0);
     expect(stats.body.data.known).toBe(1);
@@ -396,7 +396,7 @@ describe('GET /review/due 补足规则', () => {
     });
 
     // learning=3，minDue=1，真到期=0，补足 1 个最久的，防饿死再加 1 个。
-    const res = await request(app).get('/review/due');
+    const res = await request(app).get('/review/due?scope=practice');
     expect(res.status).toBe(200);
     const ids = res.body.data.map((item) => item.wordId);
     expect(ids).toEqual([oldest.id, older.id]);
@@ -405,7 +405,7 @@ describe('GET /review/due 补足规则', () => {
 
     const stats = await request(app).get('/review/stats');
     expect(stats.status).toBe(200);
-    expect(stats.body.data.due).toBe(2);
+    expect(stats.body.data.due).toBe(0);
     expect(stats.body.data.todayDue).toBe(0);
     expect(stats.body.data.overdue).toBe(0);
   });
@@ -463,7 +463,7 @@ describe('GET /review/due 补足规则', () => {
     }
 
     // 7 个真到期 + 12 个未到期非 known = learning 19，minDue=7，补足关闭，名额=2。
-    const res = await request(app).get('/review/due');
+    const res = await request(app).get('/review/due?scope=practice');
     expect(res.status).toBe(200);
     const ids = res.body.data.map((item) => item.wordId);
     expect(ids).toHaveLength(9);
@@ -473,7 +473,7 @@ describe('GET /review/due 补足规则', () => {
     expect(ids.filter((id) => id === dueWords[0].id)).toHaveLength(1);
 
     const stats = await request(app).get('/review/stats');
-    expect(stats.body.data.due).toBe(9);
+    expect(stats.body.data.due).toBe(7);
     expect(stats.body.data.overdue).toBe(7);
     expect(stats.body.data.todayDue).toBe(0);
   });

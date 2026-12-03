@@ -59,6 +59,23 @@ describe('GET /review/quiz-choices/:wordId', () => {
   });
 });
 
+describe('按 ID 恢复卡片', () => {
+  it('去重并跳过已删除或属于其他用户的单词', async () => {
+    const user = await User.create({ username: `other_${createTestSuffix()}`, password: 'x' });
+    const word = await Word.create({ userId: user.id, name: 'other', meaning: '其他' });
+    await WordReview.create({ userId: user.id, wordId: word.id, dueDate: '2000-01-01' });
+    const { body } = await request(fixture.app)
+      .post('/review/cards')
+      .send({ wordIds: [fixture.wordId, fixture.wordId, word.id, 99999] })
+      .expect(200);
+    expect(body.data.map((r) => r.word.id)).toEqual([fixture.wordId]);
+    await request(fixture.app)
+      .post('/review/cards')
+      .send({ wordIds: Array(251).fill(1) })
+      .expect(400);
+  });
+});
+
 describe('自动加入复习', () => {
   it('夹具中的单词默认已有复习记录', async () => {
     const review = await WordReview.findOne({

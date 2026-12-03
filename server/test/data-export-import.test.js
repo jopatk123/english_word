@@ -326,6 +326,7 @@ describe('POST /review/data/import', () => {
           reviewCount: 5,
           successCount: 4,
           perfectStreakCount: 2,
+          masteryStreak: 1,
           rootNames: ['progressroot'],
           examples: [],
         },
@@ -346,6 +347,7 @@ describe('POST /review/data/import', () => {
     expect(review.reviewCount).toBe(5);
     expect(review.successCount).toBe(4);
     expect(review.perfectStreakCount).toBe(2);
+    expect(review.masteryStreak).toBe(1);
   });
 
   it('重复导入时不覆盖已有复习进度', async () => {
@@ -373,6 +375,7 @@ describe('POST /review/data/import', () => {
           reviewCount: 5,
           successCount: 4,
           perfectStreakCount: 2,
+          masteryStreak: 1,
           rootNames: ['progressroot'],
           examples: [],
         },

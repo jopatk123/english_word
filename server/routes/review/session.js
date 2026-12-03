@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { Op, literal } from 'sequelize';
 import { sequelize, Word, WordReview, ReviewHistory } from '../../models/index.js';
 import { success, error, handleRouteError } from '../../utils/response.js';
-import { getNextReview, buildDueSchedule } from '../../utils/srs.js';
+import { planWordReview } from '../../utils/srs.js';
 import { ensureWordReview } from '../../utils/wordReview.js';
 
 const router = Router();
@@ -11,7 +11,8 @@ const router = Router();
 router.post('/:wordId/result', async (req, res) => {
   try {
     const { wordId } = req.params;
-    const { quality } = req.body;
+    const { quality, assisted = false } = req.body;
+    if (typeof assisted !== 'boolean') return error(res, 'assisted 必须是布尔值', 400);
 
     if (![1, 2, 3, 4].includes(quality)) {
       return error(res, 'quality 必须是 1-4 之间的整数', 400);
@@ -48,57 +49,22 @@ router.post('/:wordId/result', async (req, res) => {
         });
       }
 
-      const oldInterval = review.interval;
-      const oldEase = review.easeFactor;
-      const successCount = Math.max(0, Math.trunc(Number(review.successCount) || 0));
-      const perfectStreakCount = Math.max(0, Math.trunc(Number(review.perfectStreakCount) || 0));
-      const nextSuccessCount = successCount + (quality >= 3 ? 1 : 0);
-      const {
-        interval,
-        delayMinutes,
-        easeFactor,
-        status,
-        perfectStreakCount: nextPerfectStreakCount,
-      } = getNextReview(
-        quality,
-        review.interval,
-        review.easeFactor,
-        review.status,
-        review.reviewCount,
-        successCount,
-        perfectStreakCount
-      );
-      const { dueAt, dueDate } = buildDueSchedule(delayMinutes, req.body.tz);
-      const reviewedAt = new Date();
-
+      const next = planWordReview(review, quality, { timezone: req.body.tz, assisted });
       await ReviewHistory.create(
         {
           userId: req.userId,
           wordId: normalizedWordId,
           quality,
-          intervalBefore: oldInterval,
-          intervalAfter: interval,
-          easeFactorBefore: oldEase,
-          easeFactorAfter: easeFactor,
-          reviewedAt,
+          intervalBefore: review.interval,
+          intervalAfter: next.interval,
+          easeFactorBefore: review.easeFactor,
+          easeFactorAfter: next.easeFactor,
+          reviewedAt: next.lastReviewedAt,
         },
         { transaction }
       );
 
-      return review.update(
-        {
-          status,
-          interval,
-          easeFactor,
-          dueDate,
-          dueAt,
-          reviewCount: review.reviewCount + 1,
-          successCount: nextSuccessCount,
-          perfectStreakCount: nextPerfectStreakCount,
-          lastReviewedAt: reviewedAt,
-        },
-        { transaction }
-      );
+      return review.update(next, { transaction });
     });
 
     success(res, updatedReview);

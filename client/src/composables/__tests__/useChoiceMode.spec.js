@@ -99,7 +99,7 @@ describe('handleChoice 评分与统计', () => {
 
     expect(mode.choiceAnswered.value).toBe(true);
     expect(mode.choiceSelected.value).toBe(0);
-    expect(mockSubmitReviewResult).toHaveBeenCalledWith(1, 3);
+    expect(mockSubmitReviewResult).toHaveBeenCalledWith(1, 3, true);
     expect(sessionStats.value.good).toBe(1);
     expect(sessionStats.value.again).toBe(0);
   });
@@ -108,7 +108,7 @@ describe('handleChoice 评分与统计', () => {
     const { mode, sessionStats, handleAgain } = makeSetup();
     await mode.handleChoice(1); // 错误选项
 
-    expect(mockSubmitReviewResult).toHaveBeenCalledWith(1, 1);
+    expect(mockSubmitReviewResult).toHaveBeenCalledWith(1, 1, true);
     expect(sessionStats.value.again).toBe(1);
     expect(handleAgain).toHaveBeenCalledWith(1);
   });

@@ -138,6 +138,7 @@ router.get('/export', async (req, res) => {
         reviewCount: r.reviewCount,
         successCount: r.successCount,
         perfectStreakCount: r.perfectStreakCount,
+        masteryStreak: r.masteryStreak,
         lastReviewedAt: r.lastReviewedAt,
       }));
 
@@ -156,6 +157,7 @@ router.get('/export', async (req, res) => {
         'reviewCount',
         'successCount',
         'perfectStreakCount',
+        'masteryStreak',
         'lastReviewedAt',
       ];
       const csvRows = [headers.join(',')];

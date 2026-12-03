@@ -162,8 +162,9 @@ export function useAutoRead({ currentCard, studyMode, modeSelected, sessionStats
       wakeLockSessionActive = false;
       void releaseWakeLock();
 
+      if (mode === 'spelling') return;
       nextTick(() => {
-        speak(card.word.name);
+        if (currentCard.value === card && studyMode.value === mode) speak(card.word.name);
       });
     },
     { immediate: true }

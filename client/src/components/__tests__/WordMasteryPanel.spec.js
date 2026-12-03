@@ -11,7 +11,7 @@ describe('WordMasteryPanel', () => {
           status: 'learning',
           reviewCount: 4,
           successCount: 3,
-          perfectStreakCount: 1,
+          masteryStreak: 1,
           lastReviewedAt: '2026-01-02T08:00:00.000Z',
         }),
         history: [
@@ -23,7 +23,7 @@ describe('WordMasteryPanel', () => {
     expect(wrapper.text()).toContain('学习情况');
     expect(wrapper.text()).toContain('4');
     expect(wrapper.text()).toContain('75%');
-    expect(wrapper.text()).toContain('连续简单 1/3');
+    expect(wrapper.text()).toContain('到期独立答对 1/3');
     expect(wrapper.findAll('.word-mastery-tick')).toHaveLength(2);
   });
 });

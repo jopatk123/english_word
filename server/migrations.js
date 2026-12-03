@@ -605,6 +605,20 @@ async function m024_words_add_image_count() {
   console.log('[migration] M024: words.image_count 已添加并回填');
 }
 
+// 旧版连续 4 分无法区分提前练习与到期回忆，从下一次到期开始累计。
+async function m025_word_reviews_add_mastery_streak() {
+  const tables = await qi.showAllTables();
+  if (!tables.includes('word_reviews')) return;
+  const info = await qi.describeTable('word_reviews');
+  if (!info.mastery_streak) {
+    await qi.addColumn('word_reviews', 'mastery_streak', {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+      defaultValue: 0,
+    });
+  }
+}
+
 /**
  * 按顺序执行所有迁移。每个迁移函数都是幂等的，可以安全重复运行。
  */
@@ -633,4 +647,5 @@ export async function runMigrations() {
   await m022_repair_foreign_keys_and_legacy_tables();
   await m023_passages_add_archived();
   await m024_words_add_image_count();
+  await m025_word_reviews_add_mastery_streak();
 }

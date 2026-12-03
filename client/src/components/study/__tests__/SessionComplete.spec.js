@@ -20,10 +20,9 @@ describe('SessionComplete', () => {
       },
     });
 
-  it('显示复习总数', () => {
-    const wrapper = createWrapper();
-    expect(wrapper.text()).toContain('10');
-    expect(wrapper.text()).toContain('本次复习');
+  it('重复练习按复习次数展示', () => {
+    const wrapper = createWrapper({ totalWords: 8 });
+    expect(wrapper.find('.complete-stats p').text()).toBe('本次复习 10 次');
   });
 
   it('again 数量 > 0 时显示', () => {

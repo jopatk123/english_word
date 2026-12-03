@@ -5,7 +5,10 @@
       <el-alert type="info" :closable="false" show-icon>
         <template #default>
           检测到上次未完成记录（第 <strong>{{ resumeInfo.index + 1 }}</strong
-          >/{{ queueLength }} 个，{{ modeNames[resumeInfo.mode] || resumeInfo.mode }} 模式）
+          >/{{ resumeInfo.wordIds?.length || queueLength }} 个，{{
+            modeNames[resumeInfo.mode] || resumeInfo.mode
+          }}
+          模式）
           <el-button size="small" type="primary" style="margin-left: 12px" @click="$emit('resume')"
             >继续上次</el-button
           >
@@ -15,8 +18,8 @@
         </template>
       </el-alert>
     </div>
-    <h2>选择学习模式</h2>
-    <div class="mode-options">
+    <h2 v-if="queueLength">选择学习模式</h2>
+    <div v-if="queueLength" class="mode-options">
       <div
         v-for="mode in modeCards"
         :key="mode.key"
@@ -28,7 +31,7 @@
         <div class="mode-desc">{{ mode.desc }}</div>
       </div>
     </div>
-    <div class="mode-count">共 {{ queueLength }} 个单词待复习</div>
+    <div v-if="queueLength" class="mode-count">共 {{ queueLength }} 个单词待复习</div>
   </div>
 </template>
 

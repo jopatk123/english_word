@@ -14,7 +14,8 @@
       >
         <div class="stat-number stat-number-primary">{{ stats.due }}</div>
         <div class="stat-label">待复习</div>
-        <div class="stat-meta">今日到期 {{ stats.todayDue }} · 超期 {{ stats.overdue }}</div>
+        <div v-if="stats.due === 0 && stats.total" class="stat-meta">当前到期词已练完</div>
+        <div v-else class="stat-meta">今日到期 {{ stats.todayDue }} · 超期 {{ stats.overdue }}</div>
       </div>
       <div
         class="stat-card stat-today"
@@ -99,10 +100,16 @@
           stats.due > 0
             ? `开始复习（${stats.due} 个）`
             : stats.total > 0
-              ? `继续复习（${stats.total} 个）`
+              ? '再练几个'
               : '暂无待复习单词'
         }}
       </el-button>
+      <el-button
+        v-if="savedScope"
+        size="large"
+        @click="router.push({ path: '/study/session', query: { scope: savedScope, resume: '1' } })"
+        >继续上次</el-button
+      >
       <el-button size="large" @click="$router.push('/study/report')"> 学习报表 </el-button>
       <el-button size="large" :loading="exporting" @click="handleExport"> 数据导出 </el-button>
       <el-button size="large" @click="triggerImport"> 数据导入 </el-button>
@@ -132,7 +139,10 @@
   } from '../api/index.js';
   import StudyWordBrowser from '../components/study/StudyWordBrowser.vue';
 
+  import { loadStudyProgress, readStudyProgress } from '../composables/studyProgressStorage.js';
+
   const router = useRouter();
+  const savedScope = ref(null);
 
   const stats = ref({
     total: 0,
@@ -159,6 +169,7 @@
   const getLocalDateKey = () => new Date().toLocaleDateString('en-CA');
 
   const fetchStats = async () => {
+    savedScope.value = readStudyProgress()?.scope;
     statsLoading.value = true;
     try {
       const [statsRes, summaryRes] = await Promise.all([
@@ -210,22 +221,9 @@
     refreshStatsForCurrentDay();
   };
 
-  const startStudy = () => {
-    if (stats.value.due > 0) router.push('/study/session');
-  };
-
-  const startContinueStudy = () => {
-    if (stats.value.total > 0) {
-      router.push({ path: '/study/session', query: { scope: 'continue' } });
-    }
-  };
-
   const handlePrimaryStudyAction = () => {
-    if (stats.value.due > 0) {
-      startStudy();
-    } else {
-      startContinueStudy();
-    }
+    if (stats.value.due > 0) return openSessionFor('due', stats.value.due);
+    openSessionFor(stats.value.learning > 0 ? 'practice' : 'known-review', stats.value.total);
   };
 
   const openSessionFor = (scope, count) => {
@@ -284,6 +282,9 @@
   };
 
   onMounted(() => {
+    void loadStudyProgress().then(() => {
+      savedScope.value = readStudyProgress()?.scope;
+    });
     lastStatsDate = getLocalDateKey();
     fetchStats();
     fetchPassageDueCount();

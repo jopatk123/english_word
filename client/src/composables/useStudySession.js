@@ -18,6 +18,7 @@ import { useSpellingMode } from './useSpellingMode.js';
 import { useStudyKeyboard } from './useStudyKeyboard.js';
 import { seekToStudyCard, getStudySessionSyncChannel } from './studySessionHelpers.js';
 import { useAutoRead } from './useAutoRead.js';
+import { loadStudyProgress } from './studyProgressStorage.js';
 import { useSessionProgress } from './useSessionProgress.js';
 import { useStudyImagePreload } from './useStudyImagePreload.js';
 
@@ -60,8 +61,7 @@ export function useStudySession() {
     autoRead: '自动朗读',
   };
 
-  const getScope = () => (typeof route.query.scope === 'string' ? route.query.scope : '');
-  const getQueueIds = () => queue.value.map((record) => record.wordId).join(',');
+  const getScope = () => (typeof route.query.scope === 'string' ? route.query.scope : 'due');
 
   const currentCard = computed(() => {
     if (currentIndex.value < queue.value.length) {
@@ -101,17 +101,21 @@ export function useStudySession() {
   // advanceCard 通过 getter 延迟绑定，在 useAutoRead 内部仅在 watch 回调中调用
   const choice = useChoiceMode({
     currentCard,
+    submitting,
     sessionStats,
     handleAgain,
     advanceCard: () => advanceCard(),
+    onGraded: () => saveProgress(currentIndex.value + 1),
     isReplay,
   });
   const spelling = useSpellingMode({
     currentCard,
+    submitting,
     sessionStats,
     handleAgain,
     handleHard,
     advanceCard: () => advanceCard(),
+    onGraded: () => saveProgress(currentIndex.value + 1),
     isReplay,
   });
 
@@ -134,21 +138,24 @@ export function useStudySession() {
     finished,
   });
 
-  const { saveProgress, clearProgress, handleStudySessionSync } = useSessionProgress({
-    getScope,
-    getQueueIds,
-    queue,
-    currentIndex,
-    studyMode,
-    modeSelected,
-    sessionStats,
-    againCountMap,
-    finished,
-    showAnswer,
-    resumeInfo,
-    resetAllModes,
-    initModeCard,
-  });
+  const { saveProgress, clearProgress, restoreSavedProgress, handleStudySessionSync } =
+    useSessionProgress({
+      getScope,
+      originalQueue,
+      followUpCountMap,
+      submitting,
+      queue,
+      currentIndex,
+      studyMode,
+      modeSelected,
+      sessionStats,
+      againCountMap,
+      finished,
+      showAnswer,
+      resumeInfo,
+      resetAllModes,
+      initModeCard,
+    });
 
   // 推进到下一张卡片（通知各模式重置自身状态）
   const advanceCard = () => {
@@ -158,7 +165,7 @@ export function useStudySession() {
 
     if (currentIndex.value >= queue.value.length) {
       finished.value = true;
-      clearProgress();
+      clearProgress(true);
     } else {
       saveProgress();
       initModeCard(studyMode.value);
@@ -180,71 +187,48 @@ export function useStudySession() {
     studyMode.value = mode;
     modeSelected.value = true;
     localStorage.setItem('study-mode', mode);
-    getStudySessionSyncChannel().publish({
-      type: 'mode',
-      mode,
-      scope: getScope(),
-      queueIds: getQueueIds(),
-    });
+    if (resumeInfo.value) dismissResume();
+    saveProgress();
     initModeCard(mode);
   };
 
   const fetchDue = async () => {
     loading.value = true;
     try {
-      const saved = localStorage.getItem('study-session-progress');
-      const scope = typeof route.query.scope === 'string' ? route.query.scope : '';
-      const params = { ...(scope ? { scope } : {}) };
-      const res = await getReviewDue(params);
+      const scope = getScope();
+      const saved = await loadStudyProgress();
+      if (saved?.scope === scope) resumeInfo.value = saved;
+      const res = await getReviewDue({ scope });
       queue.value = res.data || [];
       originalQueue.value = [...queue.value];
-
-      if (saved && queue.value.length > 0) {
-        try {
-          const progress = JSON.parse(saved);
-          const queueIds = queue.value.map((r) => r.wordId).join(',');
-          const progressScope = progress.scope || '';
-          if (
-            progress.queueIds === queueIds &&
-            progressScope === scope &&
-            progress.index > 0 &&
-            progress.index < queue.value.length &&
-            queue.value[progress.index]?.wordId !== undefined
-          ) {
-            resumeInfo.value = progress;
-          }
-        } catch {
-          /* ignore corrupt data */
-        }
-      }
-
-      if (queue.value.length === 0) {
-        finished.value = false;
-      }
     } catch {
       ElMessage.error('获取复习队列失败');
     } finally {
       loading.value = false;
     }
+    if (route.query.resume === '1' && resumeInfo.value) await applyResume();
   };
 
   // 断点续学操作
-  const applyResume = () => {
+  const applyResume = async () => {
+    if (loading.value || !resumeInfo.value) return;
+    loading.value = true;
     stopAutoRead();
-    const progress = resumeInfo.value;
-    resumeInfo.value = null;
-    currentIndex.value = progress.index;
-    sessionStats.value = progress.stats || sessionStats.value;
-    againCountMap.value = progress.againMap || {};
-    studyMode.value = progress.mode || 'flashcard';
-    modeSelected.value = true;
-    initModeCard(studyMode.value);
-    saveProgress();
+    try {
+      if (!(await restoreSavedProgress(resumeInfo.value))) {
+        dismissResume();
+        ElMessage.info('上次剩余的单词已移出词库');
+      }
+    } catch {
+      ElMessage.error('恢复复习进度失败，请重试');
+    } finally {
+      loading.value = false;
+    }
   };
 
   const dismissResume = () => {
-    resumeInfo.value = null;
     clearProgress();
+    resumeInfo.value = null;
   };
 
   const incrementRevision = () => {

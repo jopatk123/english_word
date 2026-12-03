@@ -86,7 +86,7 @@
   const streakText = computed(() => {
     const streak = streakProgress(props.review);
     if (!streak) return '';
-    return `距离已掌握：连续简单 ${streak.current}/${streak.target}`;
+    return `距离已掌握：到期独立答对 ${streak.current}/${streak.target}`;
   });
 
   const qualityOf = (quality) => WORD_MASTERY_QUALITY[quality] || { label: '未知', key: 'again' };

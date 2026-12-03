@@ -5,7 +5,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { initDB, sequelize, Word, User, WordReview } from '../models/index.js';
 import { ensureDefaultRoot } from '../utils/defaultRoot.js';
-import { getNextReview, addDays, buildDueSchedule } from '../utils/srs.js';
+import { getNextReview, addDays, planWordReview } from '../utils/srs.js';
 
 // ============================================================
 beforeAll(async () => {
@@ -25,29 +25,20 @@ afterAll(async () => {
 // ======================== SRS 纯函数测试 ========================
 
 describe('SRS 算法 getNextReview（当前版本）', () => {
-  it('连续 4 分第 3 次时 status=known', () => {
-    const result = getNextReview(4, 15, 2.5, 'review', 2, 2, 2);
-    expect(result.status).toBe('known');
-    expect(result.perfectStreakCount).toBe(3);
-  });
-
   it('known + quality=4 仍保持 known', () => {
-    const result = getNextReview(4, 15, 2.5, 'known', 2, 2, 0);
+    const result = getNextReview(4, 15, 2.5, 'known');
     expect(result.status).toBe('known');
-    expect(result.perfectStreakCount).toBe(1);
   });
 
   it('known + quality=3 仍保持 known', () => {
-    const result = getNextReview(3, 21, 2.5, 'known', 2, 2, 2);
+    const result = getNextReview(3, 21, 2.5, 'known');
     expect(result.status).toBe('known');
-    expect(result.perfectStreakCount).toBe(0);
   });
 
   it('quality=4(easy): 老词大幅增加间隔 + easeFactor 增加', () => {
     const result = getNextReview(4, 10, 2.5, 'review');
     expect(result.interval).toBe(Math.ceil(10 * 2.5 * 1.3));
     expect(result.easeFactor).toBeCloseTo(2.65, 5);
-    expect(result.perfectStreakCount).toBe(1);
   });
 
   it('quality=1(again): interval=0，当日内再复习', () => {
@@ -55,7 +46,6 @@ describe('SRS 算法 getNextReview（当前版本）', () => {
     expect(result.interval).toBe(0);
     expect(result.status).toBe('learning');
     expect(result.easeFactor).toBeCloseTo(2.3, 5);
-    expect(result.perfectStreakCount).toBe(0);
   });
 });
 
@@ -118,30 +108,11 @@ describe('WordReview 复习记录数据库操作', () => {
     expect(review.perfectStreakCount).toBe(0);
   });
 
-  it('提交 quality=3(good) 后新词 10 分钟后再次出现，status=learning', async () => {
+  it('提交 quality=3(good) 后新词 30 分钟后再次出现，status=learning', async () => {
     const review = await WordReview.findOne({ where: { userId: testUserId, wordId: testWordId } });
-    const { interval, delayMinutes, easeFactor, status, perfectStreakCount } = getNextReview(
-      3,
-      review.interval,
-      review.easeFactor,
-      review.status,
-      review.reviewCount,
-      review.successCount,
-      review.perfectStreakCount
-    );
-    const { dueAt, dueDate } = buildDueSchedule(delayMinutes);
-
-    await review.update({
-      status,
-      interval,
-      easeFactor,
-      dueDate,
-      dueAt,
-      reviewCount: review.reviewCount + 1,
-      successCount: review.successCount + 1,
-      perfectStreakCount,
-      lastReviewedAt: new Date(),
-    });
+    const next = planWordReview(review, 3);
+    const { dueDate, dueAt } = next;
+    await review.update(next);
 
     const updated = await WordReview.findOne({ where: { userId: testUserId, wordId: testWordId } });
     expect(updated.interval).toBe(0);
@@ -155,28 +126,8 @@ describe('WordReview 复习记录数据库操作', () => {
 
   it('提交 quality=1(again) 后 interval=0，status=learning', async () => {
     const review = await WordReview.findOne({ where: { userId: testUserId, wordId: testWordId } });
-    const { interval, delayMinutes, easeFactor, status, perfectStreakCount } = getNextReview(
-      1,
-      review.interval,
-      review.easeFactor,
-      review.status,
-      review.reviewCount,
-      review.successCount,
-      review.perfectStreakCount
-    );
-    const { dueAt, dueDate } = buildDueSchedule(delayMinutes);
-
-    await review.update({
-      status,
-      interval,
-      easeFactor,
-      dueDate,
-      dueAt,
-      reviewCount: review.reviewCount + 1,
-      successCount: review.successCount,
-      perfectStreakCount,
-      lastReviewedAt: new Date(),
-    });
+    const next = planWordReview(review, 1);
+    await review.update(next);
 
     const updated = await WordReview.findOne({ where: { userId: testUserId, wordId: testWordId } });
     expect(updated.interval).toBe(0);

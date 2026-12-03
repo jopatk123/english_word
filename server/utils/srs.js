@@ -10,7 +10,7 @@ export const REVIEW_STATUS = Object.freeze({
   KNOWN: 'known',
 });
 
-export const KNOWN_PERFECT_STREAK_THRESHOLD = 3;
+export const MASTERY_STREAK_TARGET = 3;
 
 const SHORT_LEARNING_STEPS = Object.freeze({
   NEW_HARD: 10,
@@ -21,21 +21,10 @@ const SHORT_LEARNING_STEPS = Object.freeze({
   LEARNING_EASY: 2 * MINUTES_PER_DAY,
 });
 
-export function getNextReview(
-  quality,
-  currentInterval,
-  easeFactor,
-  currentStatus,
-  reviewCount = 0,
-  _successCount = reviewCount,
-  perfectStreakCount = 0
-) {
+export function getNextReview(quality, currentInterval, easeFactor, currentStatus) {
   const isNew =
     currentStatus === REVIEW_STATUS.NEW || (currentStatus === undefined && currentInterval < 1);
   const isLearning = currentStatus === REVIEW_STATUS.LEARNING;
-  const nextPerfectStreakCount =
-    quality === 4 ? Math.max(0, Math.trunc(Number(perfectStreakCount) || 0)) + 1 : 0;
-
   const buildReviewStageResult = (status) => {
     let newInterval;
     let newEase;
@@ -52,7 +41,7 @@ export function getNextReview(
     }
 
     const intervalCap = status === REVIEW_STATUS.KNOWN ? MAX_INTERVAL : MAX_NON_KNOWN_INTERVAL;
-    newInterval = Math.min(newInterval, intervalCap);
+    newInterval = Math.max(1, Math.min(newInterval, intervalCap));
     return {
       interval: newInterval,
       delayMinutes: newInterval * MINUTES_PER_DAY,
@@ -67,25 +56,11 @@ export function getNextReview(
       delayMinutes: 0,
       easeFactor: Math.max(1.3, easeFactor - 0.2),
       status: REVIEW_STATUS.LEARNING,
-      perfectStreakCount: 0,
     };
   }
 
-  // 连续三次 quality=4 才能升为已掌握。
-  if (
-    quality === 4 &&
-    (currentStatus === REVIEW_STATUS.KNOWN ||
-      nextPerfectStreakCount >= KNOWN_PERFECT_STREAK_THRESHOLD)
-  ) {
-    const result = buildReviewStageResult(REVIEW_STATUS.KNOWN);
-    return { ...result, perfectStreakCount: nextPerfectStreakCount };
-  }
-
   if (currentStatus === REVIEW_STATUS.KNOWN) {
-    const result = buildReviewStageResult(
-      quality >= 3 ? REVIEW_STATUS.KNOWN : REVIEW_STATUS.REVIEW
-    );
-    return { ...result, perfectStreakCount: nextPerfectStreakCount };
+    return buildReviewStageResult(quality >= 3 ? REVIEW_STATUS.KNOWN : REVIEW_STATUS.REVIEW);
   }
 
   if (isNew) {
@@ -96,7 +71,6 @@ export function getNextReview(
         delayMinutes: SHORT_LEARNING_STEPS.NEW_HARD,
         easeFactor: Math.max(1.3, easeFactor - 0.15),
         status: REVIEW_STATUS.LEARNING,
-        perfectStreakCount: nextPerfectStreakCount,
       };
     }
     if (quality === 3) {
@@ -105,7 +79,6 @@ export function getNextReview(
         delayMinutes: SHORT_LEARNING_STEPS.NEW_GOOD,
         easeFactor,
         status: REVIEW_STATUS.LEARNING,
-        perfectStreakCount: nextPerfectStreakCount,
       };
     }
     return {
@@ -113,7 +86,6 @@ export function getNextReview(
       delayMinutes: SHORT_LEARNING_STEPS.NEW_EASY,
       easeFactor: easeFactor + 0.15,
       status: REVIEW_STATUS.LEARNING,
-      perfectStreakCount: nextPerfectStreakCount,
     };
   }
 
@@ -125,7 +97,6 @@ export function getNextReview(
         delayMinutes: SHORT_LEARNING_STEPS.LEARNING_HARD,
         easeFactor: Math.max(1.3, easeFactor - 0.15),
         status: REVIEW_STATUS.LEARNING,
-        perfectStreakCount: nextPerfectStreakCount,
       };
     }
     if (quality === 3) {
@@ -134,7 +105,6 @@ export function getNextReview(
         delayMinutes: SHORT_LEARNING_STEPS.LEARNING_GOOD,
         easeFactor,
         status: REVIEW_STATUS.REVIEW,
-        perfectStreakCount: nextPerfectStreakCount,
       };
     }
     return {
@@ -142,15 +112,11 @@ export function getNextReview(
       delayMinutes: SHORT_LEARNING_STEPS.LEARNING_EASY,
       easeFactor: easeFactor + 0.15,
       status: REVIEW_STATUS.REVIEW,
-      perfectStreakCount: nextPerfectStreakCount,
     };
   }
 
   // review / known 阶段 —— 正式间隔复习
-  const result = buildReviewStageResult(
-    currentStatus === REVIEW_STATUS.KNOWN ? REVIEW_STATUS.KNOWN : REVIEW_STATUS.REVIEW
-  );
-  return { ...result, perfectStreakCount: nextPerfectStreakCount };
+  return buildReviewStageResult(REVIEW_STATUS.REVIEW);
 }
 
 export function todayStr(timezone) {
@@ -243,5 +209,54 @@ export function buildDueSchedule(delayMinutes, timezone, now = new Date()) {
   return {
     dueAt,
     dueDate: dateStrAt(dueAt, timezone),
+  };
+}
+
+// 到期前的成功练习记录成绩，保留已有复习计划。困难或遗忘始终触发重新安排。
+export function planWordReview(
+  review,
+  quality,
+  { timezone, assisted = false, now = new Date() } = {}
+) {
+  const due = review.dueAt
+    ? new Date(review.dueAt) <= now
+    : review.dueDate <= dateStrAt(now, timezone);
+  const success = quality >= 3;
+  const previousStreak = review.masteryStreak || 0;
+  let masteryStreak = success ? previousStreak : 0;
+  if (due && success && !assisted && review.status === REVIEW_STATUS.REVIEW) {
+    masteryStreak = Math.min(MASTERY_STREAK_TARGET, previousStreak + 1);
+  }
+  const counters = {
+    masteryStreak,
+    perfectStreakCount: quality === 4 ? (review.perfectStreakCount || 0) + 1 : 0,
+    reviewCount: review.reviewCount + 1,
+    successCount: (review.successCount || 0) + Number(success),
+    lastReviewedAt: now,
+  };
+  if (!due && success && review.status !== REVIEW_STATUS.NEW) {
+    return {
+      ...counters,
+      interval: review.interval,
+      easeFactor: review.easeFactor,
+      status: review.status,
+      dueDate: review.dueDate,
+      dueAt: review.dueAt,
+    };
+  }
+
+  const stage = masteryStreak >= MASTERY_STREAK_TARGET ? REVIEW_STATUS.KNOWN : review.status;
+  const { interval, easeFactor, status, delayMinutes } = getNextReview(
+    quality,
+    review.interval,
+    review.easeFactor,
+    stage
+  );
+  return {
+    ...counters,
+    status,
+    interval,
+    easeFactor,
+    ...buildDueSchedule(delayMinutes, timezone, now),
   };
 }

@@ -1,103 +1,114 @@
 import { getStudySessionSyncChannel } from './studySessionHelpers.js';
+import { fetchStudyCards, readStudyProgress, studyProgressKey } from './studyProgressStorage.js';
 
-/**
- * Manages study session progress persistence and multi-tab synchronisation.
- *
- * @param {object} deps
- * @param {() => string}               deps.getScope
- * @param {() => string}               deps.getQueueIds
- * @param {import('vue').Ref}          deps.queue
- * @param {import('vue').Ref<number>}  deps.currentIndex
- * @param {import('vue').Ref<string>}  deps.studyMode
- * @param {import('vue').Ref<boolean>} deps.modeSelected
- * @param {import('vue').Ref<object>}  deps.sessionStats
- * @param {import('vue').Ref<object>}  deps.againCountMap
- * @param {import('vue').Ref<boolean>} deps.finished
- * @param {import('vue').Ref<boolean>} deps.showAnswer
- * @param {import('vue').Ref}          deps.resumeInfo
- * @param {() => void}                 deps.resetAllModes
- * @param {(mode: string) => void}     deps.initModeCard
- */
 export function useSessionProgress({
   getScope,
-  getQueueIds,
   queue,
+  originalQueue,
   currentIndex,
   studyMode,
   modeSelected,
   sessionStats,
   againCountMap,
+  followUpCountMap,
   finished,
   showAnswer,
   resumeInfo,
+  submitting,
   resetAllModes,
   initModeCard,
 }) {
-  const saveProgress = () => {
-    const data = {
-      index: currentIndex.value,
+  const storageKey = studyProgressKey();
+  const channel = getStudySessionSyncChannel();
+
+  function publish(event) {
+    if (storageKey) channel.publish({ ...event, storageKey, scope: getScope() });
+  }
+
+  function clearProgress(completed = false) {
+    const saved = readStudyProgress(storageKey);
+    if (saved?.scope === getScope()) localStorage.removeItem(storageKey);
+    publish({
+      type: 'cleared',
+      completed,
       stats: sessionStats.value,
       againMap: againCountMap.value,
+      originalIds: originalQueue.value.map((r) => r.wordId),
+    });
+  }
+
+  function saveProgress(index = currentIndex.value) {
+    if (!storageKey) return;
+    if (index >= queue.value.length) return clearProgress(true);
+    const data = {
+      index,
+      stats: sessionStats.value,
+      againMap: againCountMap.value,
+      followUpMap: followUpCountMap.value,
       mode: studyMode.value,
       scope: getScope(),
-      queueIds: getQueueIds(),
+      wordIds: queue.value.map((card) => card.wordId),
     };
-    localStorage.setItem('study-session-progress', JSON.stringify(data));
-    getStudySessionSyncChannel().publish({ type: 'progress', data });
-  };
-
-  const clearProgress = () => {
-    localStorage.removeItem('study-session-progress');
-    getStudySessionSyncChannel().publish({
-      type: 'cleared',
-      scope: getScope(),
-      queueIds: getQueueIds(),
-    });
-  };
-
-  const applyRemoteProgress = (progress) => {
-    if (!progress || progress.queueIds !== getQueueIds() || progress.scope !== getScope()) {
-      return;
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(data));
+    } catch {
+      // 浏览器存储不可写时，本轮仍可继续。
     }
+    publish({ type: 'progress', data });
+  }
 
-    studyMode.value = progress.mode || studyMode.value;
-    modeSelected.value = Boolean(progress.mode || modeSelected.value);
-    sessionStats.value = progress.stats || { total: 0, again: 0, hard: 0, good: 0, easy: 0 };
-    againCountMap.value = progress.againMap || {};
-    currentIndex.value = Math.min(
-      Math.max(Number.isFinite(progress.index) ? progress.index : 0, 0),
-      Math.max(queue.value.length - 1, 0)
+  function restore(data, cardsById) {
+    const ids = data.wordIds;
+    const retained = ids.filter((id) => cardsById.has(id));
+    const index = ids.slice(0, data.index).filter((id) => cardsById.has(id)).length;
+    if (index >= retained.length) return false;
+    originalQueue.value = [...new Set(retained)].map((id) => cardsById.get(id));
+    queue.value = retained.map((id) => ({ ...cardsById.get(id) }));
+    currentIndex.value = index;
+    studyMode.value = data.mode;
+    sessionStats.value = data.stats || sessionStats.value;
+    againCountMap.value = Object.fromEntries(
+      Object.entries(data.againMap || {}).filter(([id]) => cardsById.has(Number(id)))
     );
-    finished.value = queue.value.length > 0 && progress.index >= queue.value.length;
+    followUpCountMap.value = data.followUpMap || {};
+    finished.value = false;
     showAnswer.value = false;
+    modeSelected.value = true;
+    resumeInfo.value = null;
     resetAllModes();
     initModeCard(studyMode.value);
-  };
+    return true;
+  }
 
-  const handleStudySessionSync = (event) => {
-    if (!event) return;
+  async function restoreSavedProgress(data) {
+    const cards = await fetchStudyCards(data.wordIds);
+    const restored = restore(data, cards);
+    if (restored) saveProgress();
+    return restored;
+  }
 
-    if (event.type === 'mode') {
-      if (event.queueIds !== getQueueIds() || event.scope !== getScope()) return;
-      studyMode.value = event.mode || studyMode.value;
-      modeSelected.value = Boolean(event.mode || modeSelected.value);
-      initModeCard(studyMode.value);
-      return;
-    }
-
-    if (event.type === 'progress') {
-      applyRemoteProgress(event.data);
-      return;
-    }
-
+  function handleStudySessionSync(event, meta) {
     if (
-      event.type === 'cleared' &&
-      event.queueIds === getQueueIds() &&
-      event.scope === getScope()
-    ) {
-      resumeInfo.value = null;
+      meta?.via === 'local' ||
+      !storageKey ||
+      event?.storageKey !== storageKey ||
+      event.scope !== getScope() ||
+      submitting.value
+    )
+      return;
+    const cards = new Map(originalQueue.value.map((card) => [card.wordId, card]));
+    const originalIds =
+      event.type === 'progress' ? [...new Set(event.data.wordIds)] : event.originalIds;
+    if (event.type === 'cleared') resumeInfo.value = null;
+    if (originalIds?.join(',') !== [...cards.keys()].join(',')) return;
+    if (event.type === 'progress') restore(event.data, cards);
+    if (event.type === 'cleared' && event.completed && modeSelected.value) {
+      sessionStats.value = event.stats;
+      againCountMap.value = event.againMap;
+      finished.value = true;
+      currentIndex.value = queue.value.length;
     }
-  };
+  }
 
-  return { saveProgress, clearProgress, applyRemoteProgress, handleStudySessionSync };
+  return { saveProgress, clearProgress, restoreSavedProgress, handleStudySessionSync };
 }

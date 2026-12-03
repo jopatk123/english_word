@@ -11,6 +11,7 @@ export const WORD_REVIEW_SUMMARY_ATTRIBUTES = Object.freeze([
   'reviewCount',
   'successCount',
   'perfectStreakCount',
+  'masteryStreak',
   'lastReviewedAt',
   'paused',
 ]);
@@ -24,6 +25,7 @@ const EMPTY_REVIEW = Object.freeze({
   reviewCount: 0,
   successCount: 0,
   perfectStreakCount: 0,
+  masteryStreak: 0,
   lastReviewedAt: null,
   paused: false,
 });
@@ -45,6 +47,7 @@ export function serializeReview(review) {
     reviewCount: pickReviewField(review, 'reviewCount', 0),
     successCount: pickReviewField(review, 'successCount', 0),
     perfectStreakCount: pickReviewField(review, 'perfectStreakCount', 0),
+    masteryStreak: pickReviewField(review, 'masteryStreak', 0),
     lastReviewedAt: review.lastReviewedAt ?? null,
     paused: Boolean(review.paused),
   };

@@ -1,11 +1,11 @@
 import { Router } from 'express';
 import { Op, literal } from 'sequelize';
 import { Word, Root, Example, WordReview } from '../../models/index.js';
-import { success, handleRouteError } from '../../utils/response.js';
-import { REVIEW_STATUS, todayStr, todayStart } from '../../utils/srs.js';
+import { success, error, handleRouteError } from '../../utils/response.js';
+import { REVIEW_STATUS, dateStrAt, todayStart } from '../../utils/srs.js';
 import {
   ORDER_BY_OLDEST_REVIEW,
-  buildScopeDueWhere,
+  buildDueScopes,
   collectDuePoolIds,
 } from '../../utils/dueFiller.js';
 
@@ -15,6 +15,7 @@ const router = Router();
 const ORDER_BY_DUE_AND_EASE = [
   [literal("COALESCE(due_at, due_date || 'T00:00:00.000Z')"), 'ASC'],
   ['easeFactor', 'ASC'],
+  ['id', 'ASC'],
 ];
 
 const ORDER_BY_LAST_REVIEWED_DESC = [['lastReviewedAt', 'DESC']];
@@ -40,16 +41,41 @@ const REVIEW_INCLUDE = [
   },
 ];
 
+// 恢复会话时按当前用户重新加载卡片，已删除的词自然跳过。
+router.post('/cards', async (req, res) => {
+  try {
+    const { wordIds } = req.body;
+    if (
+      !Array.isArray(wordIds) ||
+      wordIds.length > 250 ||
+      !wordIds.every((id) => Number.isSafeInteger(id) && id > 0)
+    ) {
+      return error(res, 'wordIds 必须是最多 250 个正整数的数组', 400);
+    }
+    const cards = await WordReview.findAll({
+      where: { userId: req.userId, wordId: { [Op.in]: wordIds } },
+      include: REVIEW_INCLUDE,
+    });
+    success(
+      res,
+      cards.filter((card) => card.word)
+    );
+  } catch (e) {
+    handleRouteError(res, e);
+  }
+});
+
 router.get('/due', async (req, res) => {
   try {
-    const today = todayStr(req.query.tz);
-    const todayStartDate = todayStart(req.query.tz);
     const now = new Date();
+    const todayStartDate = todayStart(req.query.tz || 'UTC', now);
+    const dueScopes = buildDueScopes(req.userId, dateStrAt(now, req.query.tz), todayStartDate, now);
     const limit = Math.min(Math.max(parseInt(req.query.limit) || 0, 0), 1000);
     const offset = Math.max(parseInt(req.query.offset) || 0, 0);
     const requestedScope = String(req.query.scope || 'due');
     const scope = [
       'due',
+      'practice',
       'today-due',
       'overdue',
       'today-reviewed',
@@ -64,15 +90,9 @@ router.get('/due', async (req, res) => {
     const where = {
       userId: req.userId,
     };
-    const dueNowForToday = {
-      [Op.or]: [{ dueAt: null }, { dueAt: { [Op.lte]: now } }],
-    };
 
-    if (scope === 'today-due') {
-      where.dueDate = today;
-      where[Op.or] = dueNowForToday[Op.or];
-    } else if (scope === 'overdue') {
-      where.dueDate = { [Op.lt]: today };
+    if (dueScopes[scope]) {
+      Object.assign(where, dueScopes[scope]);
     } else if (scope === 'today-reviewed') {
       where.lastReviewedAt = { [Op.gte]: todayStartDate };
     } else if (scope === 'learning') {
@@ -93,12 +113,11 @@ router.get('/due', async (req, res) => {
       order = ORDER_BY_DUE_AND_EASE;
     }
 
-    // scope=due 单独处理：真到期在前，其后是补足与防饿死切片，
-    // 合并后再统一应用 offset/limit。这两段只对 due 生效。
-    if (scope === 'due') {
+    // 自选加练沿用补足规则，日常到期队列可以清零。
+    if (scope === 'practice') {
       const merged = await fetchDueWithFiller({
         userId: req.userId,
-        where: buildScopeDueWhere(req.userId, today, now),
+        where: dueScopes.due,
         order,
         include: REVIEW_INCLUDE,
         limit,
@@ -143,7 +162,7 @@ router.get('/due', async (req, res) => {
       include: REVIEW_INCLUDE,
     };
 
-    if (limit > 0) {
+    if (limit > 0 || offset > 0) {
       // Two-pass pagination: first get paginated review IDs, then fetch full data for those IDs.
       // Direct LIMIT on a multi-table JOIN inflates row counts (a word with N roots × M examples
       // produces N×M join rows), so LIMIT cuts off in the middle of a word's data.
@@ -151,7 +170,7 @@ router.get('/due', async (req, res) => {
         where,
         attributes: ['id'],
         order,
-        limit,
+        ...(limit > 0 ? { limit } : {}),
         offset,
       });
 
@@ -181,7 +200,7 @@ router.get('/due', async (req, res) => {
 });
 
 /**
- * scope=due 专用：合并真到期、补足、防饿死后，再统一应用 offset/limit。
+ * scope=practice 专用：合并真到期、补足、防饿死后，再统一应用 offset/limit。
  * 顺序始终是真到期 → 补足 → 防饿死。
  */
 async function fetchDueWithFiller({ userId, where, order, include, limit, offset, now }) {

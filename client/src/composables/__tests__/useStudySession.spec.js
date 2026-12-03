@@ -67,6 +67,7 @@ describe('seekToStudyCard', () => {
  */
 
 const getReviewDueMock = vi.fn().mockResolvedValue({ data: [] });
+const getReviewCardsMock = vi.fn();
 const submitReviewResultMock = vi.fn().mockResolvedValue({});
 const getQuizChoicesMock = vi.fn().mockResolvedValue({
   data: { correct: { id: 1, meaning: 'meaning1' }, distractors: [] },
@@ -88,6 +89,7 @@ const mockResumeSpeech = vi.fn(() => {
 const mockIsPaused = ref(false);
 
 vi.mock('../../api/index.js', () => ({
+  getReviewCards: (...args) => getReviewCardsMock(...args),
   getReviewDue: (...args) => getReviewDueMock(...args),
   submitReviewResult: (...args) => submitReviewResultMock(...args),
   getQuizChoices: (...args) => getQuizChoicesMock(...args),
@@ -274,6 +276,36 @@ describe('insertFollowUpCard 队列插入策略', () => {
 });
 
 describe('useStudySession 的 hard 回插', () => {
+  it.each(['choice', 'spelling', 'listening'])('%s 保存错题期间不能跳过当题', async (mode) => {
+    getReviewDueMock.mockResolvedValueOnce({ data: [1, 2, 3, 4].map(makeItem) });
+    let finishSave;
+    submitReviewResultMock.mockReturnValueOnce(new Promise((resolve) => (finishSave = resolve)));
+    const wrapper = mount({ template: '<div />', setup: useStudySession });
+    try {
+      await vi.waitFor(() => expect(wrapper.vm.loading).toBe(false));
+      const session = wrapper.vm;
+      session.selectMode(mode);
+      session.spellingInput = 'incorrect';
+      const pending =
+        mode === 'choice'
+          ? session.handleChoice(session.choiceOptions.findIndex((item) => item.id !== 1))
+          : session.checkSpelling();
+      expect(session.seekToIndex(2)).toBe(false);
+      const next = mode === 'choice' ? session.choiceNext : session.spellingNext;
+      next();
+      expect(session.currentIndex).toBe(0);
+      finishSave({});
+      await pending;
+      expect(session.queue.map((item) => item.wordId)).toEqual([1, 2, 3, 4, 1]);
+      next();
+      expect(session.currentIndex).toBe(1);
+      expect(session.sessionStats.again).toBe(1);
+    } finally {
+      finishSave({});
+      wrapper.unmount();
+    }
+  });
+
   it('quality=2 会把当前词回插到短间隔位置', async () => {
     const wrapper = mount({
       template: '<div />',
@@ -482,5 +514,84 @@ describe('useStudySession 重新生成例句', () => {
     expect(wrapper.vm.regeneratingExampleId).toBeNull();
 
     wrapper.unmount();
+  });
+});
+
+describe('断点续学', () => {
+  const mountQueue = async (ids) => {
+    getReviewDueMock.mockResolvedValueOnce({ data: ids.map(makeItem) });
+    const wrapper = mount({ template: '<div />', setup: useStudySession });
+    await vi.waitFor(() => expect(wrapper.vm.loading).toBe(false));
+    return wrapper;
+  };
+
+  beforeEach(() => {
+    localStorage.clear();
+    localStorage.setItem('user', JSON.stringify({ id: 17 }));
+  });
+
+  afterEach(() => localStorage.clear());
+
+  it('评分反馈页退出，刷新后恢复到下一题；保留错词、统计和原顺序，跳过已删除词', async () => {
+    const first = await mountQueue([1, 2, 3, 4]);
+    first.vm.selectMode('spelling');
+    first.vm.spellingInput = 'wrong';
+    await first.vm.checkSpelling();
+    expect(first.vm.currentIndex).toBe(0);
+    first.unmount();
+
+    const resumed = await mountQueue([]);
+    expect(resumed.vm.resumeInfo.wordIds).toEqual([1, 2, 3, 4, 1]);
+    getReviewCardsMock.mockResolvedValueOnce({ data: [4, 1, 3].map(makeItem) });
+    await resumed.vm.applyResume();
+    expect(getReviewCardsMock).toHaveBeenCalledWith([1, 2, 3, 4]);
+    expect(resumed.vm.queue.map((r) => r.wordId)).toEqual([1, 3, 4, 1]);
+    expect(resumed.vm.originalQueue.map((r) => r.wordId)).toEqual([1, 3, 4]);
+    expect(resumed.vm.currentCard.wordId).toBe(3);
+    expect(resumed.vm.studyMode).toBe('spelling');
+    expect(resumed.vm.sessionStats.again).toBe(1);
+    expect(resumed.vm.againWordCount).toBe(1);
+    resumed.unmount();
+  });
+
+  it('旧版队列已变化也可恢复，验证归属后迁入当前账号', async () => {
+    localStorage.setItem(
+      'study-session-progress',
+      JSON.stringify({
+        scope: '',
+        queueIds: '1,2,1',
+        index: 1,
+        mode: 'flashcard',
+        againMap: { 1: 1 },
+        stats: { total: 1, again: 1, hard: 0, good: 0, easy: 0 },
+      })
+    );
+    getReviewCardsMock.mockResolvedValue({ data: [1, 2].map(makeItem) });
+    const wrapper = await mountQueue([2]);
+    expect(wrapper.vm.resumeInfo.wordIds).toEqual([1, 2, 1]);
+    await wrapper.vm.applyResume();
+    expect(wrapper.vm.currentCard.wordId).toBe(2);
+    expect(wrapper.vm.queue.map((r) => r.wordId)).toEqual([1, 2, 1]);
+    expect(localStorage.getItem('study-session-progress')).toBeNull();
+    wrapper.unmount();
+  });
+
+  it('换账号不会读到别人的进度；重新开始使用最新到期列表', async () => {
+    const first = await mountQueue([1, 2, 3]);
+    first.vm.selectMode('flashcard');
+    await first.vm.submitRating(3);
+    first.unmount();
+    localStorage.setItem('user', JSON.stringify({ id: 18 }));
+    const other = await mountQueue([4]);
+    expect(other.vm.resumeInfo).toBeNull();
+    other.unmount();
+    localStorage.setItem('user', JSON.stringify({ id: 17 }));
+    const restarted = await mountQueue([2, 3, 5]);
+    expect(restarted.vm.resumeInfo.index).toBe(1);
+    restarted.vm.dismissResume();
+    restarted.vm.selectMode('flashcard');
+    expect(restarted.vm.currentCard.wordId).toBe(2);
+    expect(restarted.vm.sessionStats.total).toBe(0);
+    restarted.unmount();
   });
 });

@@ -4,7 +4,7 @@
     <h2>学习完成！</h2>
     <div class="complete-stats">
       <p>
-        本次复习 <strong>{{ sessionStats.total }}</strong> 个单词
+        本次复习 <strong>{{ sessionStats.total }}</strong> 次
       </p>
       <div class="result-bars">
         <div class="result-item" v-if="sessionStats.again > 0">

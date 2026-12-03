@@ -50,17 +50,16 @@ export function staleReviewedBefore(now = new Date(), days = STALE_AFTER_DAYS) {
   return new Date(now.getTime() - days * MS_PER_DAY);
 }
 
-// scope=due 的真到期条件：超期，或今天到期且 dueAt 已到（dueAt 为空视为已到）。
-export function buildScopeDueWhere(userId, today, now) {
-  return {
+// 有精确时间时使用同一个绝对时刻，旧记录才回退到日期。
+export function buildDueScopes(userId, today, dayStart, now) {
+  const scope = (date, timestamp) => ({
     userId,
-    [Op.or]: [
-      { dueDate: { [Op.lt]: today } },
-      {
-        dueDate: today,
-        [Op.or]: [{ dueAt: null }, { dueAt: { [Op.lte]: now } }],
-      },
-    ],
+    [Op.or]: [{ dueAt: timestamp }, { dueAt: null, dueDate: date }],
+  });
+  return {
+    due: scope({ [Op.lte]: today }, { [Op.lte]: now }),
+    'today-due': scope(today, { [Op.between]: [dayStart, now] }),
+    overdue: scope({ [Op.lt]: today }, { [Op.lt]: dayStart }),
   };
 }
 
@@ -90,7 +89,7 @@ async function findCandidateIds(where, limit) {
 }
 
 /**
- * scope=due 的复习池 id，顺序固定：
+ * scope=practice 的复习池 id，顺序固定：
  * 1. 真到期（调用方传入的 dueWhere + dueOrder）
  * 2. 补足：真到期不足 ceil(learning/3) 时，从其余非 known 里按最久未复习补到该下限
  * 3. 防饿死：在前两段之外，再加入最多 computeGuardrailCount 个

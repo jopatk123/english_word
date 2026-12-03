@@ -118,7 +118,7 @@ describe('checkSpelling 评分', () => {
 
     expect(mode.spellingCorrect.value).toBe(true);
     expect(mode.spellingHard.value).toBe(false);
-    expect(mockSubmitReviewResult).toHaveBeenCalledWith(1, 3);
+    expect(mockSubmitReviewResult).toHaveBeenCalledWith(1, 3, false);
     expect(sessionStats.value.good).toBe(1);
     expect(sessionStats.value.hard).toBe(0);
     expect(sessionStats.value.again).toBe(0);
@@ -137,7 +137,16 @@ describe('checkSpelling 评分', () => {
     await mode.checkSpelling();
 
     expect(mode.spellingCorrect.value).toBe(true);
-    expect(mockSubmitReviewResult).toHaveBeenCalledWith(1, 3);
+    expect(mockSubmitReviewResult).toHaveBeenCalledWith(1, 3, false);
+  });
+
+  it('使用字母提示后拼对仍显示正确，提交成绩标记使用了提示', async () => {
+    const { mode } = makeSetup('construct');
+    mode.showSpellingHint();
+    mode.spellingInput.value = 'construct';
+    await mode.checkSpelling();
+    expect(mode.spellingCorrect.value).toBe(true);
+    expect(mockSubmitReviewResult).toHaveBeenCalledWith(1, 3, true);
   });
 
   it('接近正确（1 个字母错误）→ quality=2，spellingHard=true，spellingCorrect=false', async () => {
@@ -148,7 +157,7 @@ describe('checkSpelling 评分', () => {
 
     expect(mode.spellingCorrect.value).toBe(false);
     expect(mode.spellingHard.value).toBe(true);
-    expect(mockSubmitReviewResult).toHaveBeenCalledWith(1, 2);
+    expect(mockSubmitReviewResult).toHaveBeenCalledWith(1, 2, false);
     expect(sessionStats.value.hard).toBe(1);
     expect(sessionStats.value.again).toBe(0);
     expect(handleAgain).not.toHaveBeenCalled();
@@ -162,7 +171,7 @@ describe('checkSpelling 评分', () => {
 
     expect(mode.spellingCorrect.value).toBe(false);
     expect(mode.spellingHard.value).toBe(false);
-    expect(mockSubmitReviewResult).toHaveBeenCalledWith(1, 1);
+    expect(mockSubmitReviewResult).toHaveBeenCalledWith(1, 1, false);
     expect(sessionStats.value.again).toBe(1);
     expect(handleAgain).toHaveBeenCalledWith(1);
   });

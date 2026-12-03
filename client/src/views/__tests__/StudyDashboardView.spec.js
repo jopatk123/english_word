@@ -102,9 +102,10 @@ describe('StudyDashboardView', () => {
     vi.useRealTimers();
   });
 
-  it('无待复习但有单词时，主按钮显示继续复习', async () => {
+  it('无待复习但有单词时，主按钮提供自选加练', async () => {
     const wrapper = await createWrapper({ due: 0, total: 8 });
-    expect(wrapper.text()).toContain('继续复习（8 个）');
+    expect(wrapper.text()).toContain('再练几个');
+    expect(wrapper.text()).toContain('当前到期词已练完');
     expect(wrapper.text()).toContain('总单词数');
     expect(wrapper.text()).toContain('已掌握复习');
   });
@@ -139,11 +140,41 @@ describe('StudyDashboardView', () => {
     expect(pushMock).not.toHaveBeenCalled();
   });
 
-  it('点击主按钮继续复习时跳转到 continue scope', async () => {
+  it('点击再练几个进入加练队列', async () => {
     const wrapper = await createWrapper({ due: 0, total: 8 });
     const primaryBtn = wrapper.findAll('.el-btn')[0];
     await primaryBtn.trigger('click');
-    expect(pushMock).toHaveBeenCalledWith({ path: '/study/session', query: { scope: 'continue' } });
+    expect(pushMock).toHaveBeenCalledWith({ path: '/study/session', query: { scope: 'practice' } });
+  });
+
+  it('只剩已掌握词时加练使用已掌握抽查', async () => {
+    const wrapper = await createWrapper({ due: 0, learning: 0, known: 8 });
+    await wrapper.findAll('.el-btn')[0].trigger('click');
+    expect(pushMock).toHaveBeenCalledWith({
+      path: '/study/session',
+      query: { scope: 'known-review' },
+    });
+  });
+
+  it('到期队列清零后仍能从看板恢复另一轮进度', async () => {
+    localStorage.setItem('user', JSON.stringify({ id: 24 }));
+    localStorage.setItem(
+      'study-session-progress:24',
+      JSON.stringify({ index: 1, mode: 'spelling', scope: 'learning', wordIds: [1, 2, 1] })
+    );
+    try {
+      const wrapper = await createWrapper({ due: 0 });
+      await wrapper
+        .findAll('.el-btn')
+        .find((btn) => btn.text() === '继续上次')
+        .trigger('click');
+      expect(pushMock).toHaveBeenCalledWith({
+        path: '/study/session',
+        query: { scope: 'learning', resume: '1' },
+      });
+    } finally {
+      localStorage.clear();
+    }
   });
 
   it('点击今日已复习数字卡片进入今日已复习集合', async () => {

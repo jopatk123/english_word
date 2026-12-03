@@ -1,3 +1,4 @@
+import { getNextReview } from '../utils/srs.js';
 /**
  * 后端核心逻辑测试
  * 覆盖：
@@ -158,48 +159,6 @@ describe('默认词根保护（不可删除）', () => {
 // ======================== SRS 算法纯函数测试 ========================
 
 describe('SRS 算法 getNextReview', () => {
-  /**
-   * 与 server/routes/review.js 中的实际 SRS 算法保持同步
-   */
-  function getNextReview(
-    quality,
-    currentInterval,
-    easeFactor,
-    _reviewCount = 0,
-    perfectStreakCount = 0
-  ) {
-    let newInterval;
-    let newEase;
-    const isNew = currentInterval < 1;
-
-    const completedPerfectStreak =
-      quality === 4 ? Math.max(0, Math.trunc(Number(perfectStreakCount) || 0)) + 1 : 0;
-
-    if (quality === 1) {
-      newInterval = 0; // again ：当日内再复习
-      newEase = Math.max(1.3, easeFactor - 0.2);
-    } else if (quality === 2) {
-      newInterval = isNew ? 0 : Math.max(1, Math.ceil(currentInterval * 1.2));
-      newEase = Math.max(1.3, easeFactor - 0.15);
-    } else if (quality === 3) {
-      newInterval = isNew ? 0 : Math.ceil(currentInterval * easeFactor);
-      newEase = easeFactor;
-    } else {
-      newInterval = isNew ? 0 : Math.ceil(currentInterval * easeFactor * 1.3);
-      newEase = easeFactor + 0.15;
-    }
-
-    const MAX_INTERVAL = 365;
-    newInterval = Math.min(newInterval, MAX_INTERVAL);
-    const status = quality === 1 ? 'learning' : completedPerfectStreak >= 3 ? 'known' : 'review';
-    return {
-      interval: newInterval,
-      easeFactor: newEase,
-      status,
-      perfectStreakCount: completedPerfectStreak,
-    };
-  }
-
   it('quality=1(again) interval=0 且降低 ease', () => {
     const result = getNextReview(1, 10, 2.5);
     expect(result.interval).toBe(0);
@@ -213,12 +172,7 @@ describe('SRS 算法 getNextReview', () => {
     expect(result.easeFactor).toBeGreaterThan(2.5);
   });
 
-  it('连续 4 分第 3 次时状态变为 known', () => {
-    const result = getNextReview(4, 15, 2.5, 2, 2);
-    expect(result.status).toBe('known');
-  });
-
-  it('首次复习（interval=0）quality=3 时 interval 变为 3', () => {
+  it('首次复习（interval=0）quality=3 时使用分钟级间隔', () => {
     const result = getNextReview(3, 0, 2.5);
     expect(result.interval).toBe(0);
   });

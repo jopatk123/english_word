@@ -22,7 +22,7 @@ export const WORD_MASTERY_QUALITY = Object.freeze({
   4: { label: '简单', key: 'easy' },
 });
 
-export const KNOWN_PERFECT_STREAK_THRESHOLD = 3;
+export const MASTERY_STREAK_TARGET = 3;
 
 export const WORD_MASTERY_DOT_COUNT = 4;
 
@@ -36,6 +36,7 @@ export function emptyReview(overrides = {}) {
     reviewCount: 0,
     successCount: 0,
     perfectStreakCount: 0,
+    masteryStreak: 0,
     lastReviewedAt: null,
     paused: false,
     ...overrides,
@@ -137,10 +138,10 @@ export function easeLabel(easeFactor) {
 export function streakProgress(review) {
   const status = resolveMasteryStatus(review);
   if (status === 'known') return null;
-  const current = Math.max(0, Math.trunc(Number(review?.perfectStreakCount) || 0));
+  const current = Math.max(0, Math.trunc(Number(review?.masteryStreak) || 0));
   return {
-    current: Math.min(current, KNOWN_PERFECT_STREAK_THRESHOLD),
-    target: KNOWN_PERFECT_STREAK_THRESHOLD,
+    current: Math.min(current, MASTERY_STREAK_TARGET),
+    target: MASTERY_STREAK_TARGET,
   };
 }
 

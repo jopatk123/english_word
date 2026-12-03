@@ -10,6 +10,7 @@ import {
   PassageSentence,
 } from '../../models/index.js';
 import { success, error, handleRouteError } from '../../utils/response.js';
+import { MASTERY_STREAK_TARGET } from '../../utils/srs.js';
 import { ensureWordReview } from '../../utils/wordReview.js';
 import { ensureDefaultRoot } from '../../utils/defaultRoot.js';
 import { createPassage } from '../../services/passage-store.js';
@@ -45,6 +46,10 @@ async function restoreOrInitWordReview(userId, wordId, wordData, transaction) {
         reviewCount: Math.max(0, parseInt(wordData.reviewCount, 10) || 0),
         successCount: Math.max(0, parseInt(wordData.successCount, 10) || 0),
         perfectStreakCount: Math.max(0, parseInt(wordData.perfectStreakCount, 10) || 0),
+        masteryStreak: Math.min(
+          status === 'known' ? MASTERY_STREAK_TARGET : MASTERY_STREAK_TARGET - 1,
+          Math.max(0, parseInt(wordData.masteryStreak, 10) || 0)
+        ),
       },
       transaction,
     });
@@ -85,6 +90,7 @@ router.get('/data/export', async (req, res) => {
                 'reviewCount',
                 'successCount',
                 'perfectStreakCount',
+                'masteryStreak',
               ],
             },
           ],
@@ -118,6 +124,7 @@ router.get('/data/export', async (req, res) => {
             reviewCount: word.reviews?.[0]?.reviewCount ?? 0,
             successCount: word.reviews?.[0]?.successCount ?? 0,
             perfectStreakCount: word.reviews?.[0]?.perfectStreakCount ?? 0,
+            masteryStreak: word.reviews?.[0]?.masteryStreak ?? 0,
             rootNames: [],
             examples: (word.examples || []).map((e) => ({
               sentence: e.sentence,

@@ -41,7 +41,7 @@ describe('wordMastery', () => {
     expect(easeLabel(2.0)).toBe('偏难');
     expect(easeLabel(2.5)).toBe('正常');
     expect(easeLabel(3.1)).toBe('容易');
-    expect(streakProgress(emptyReview({ perfectStreakCount: 2 }))).toEqual({
+    expect(streakProgress(emptyReview({ masteryStreak: 2 }))).toEqual({
       current: 2,
       target: 3,
     });

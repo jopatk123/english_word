@@ -38,7 +38,7 @@
 
     <!-- 模式选择（学习开始前） -->
     <ModeSelect
-      v-else-if="!modeSelected && queue.length > 0"
+      v-else-if="!modeSelected && (queue.length > 0 || resumeInfo)"
       :queueLength="queue.length"
       :resumeInfo="resumeInfo"
       :modeNames="modeNames"

@@ -73,6 +73,13 @@ const WordReview = sequelize.define(
       field: 'perfect_streak_count',
       comment: '连续 quality=4 次数',
     },
+    masteryStreak: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+      defaultValue: 0,
+      field: 'mastery_streak',
+      comment: '正式复习到期后独立答对的连续次数',
+    },
     lastReviewedAt: {
       type: DataTypes.DATE,
       allowNull: true,

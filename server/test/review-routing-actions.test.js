@@ -60,7 +60,7 @@ describe('POST /review/:wordId/result', () => {
     expect(res.body.data.perfectStreakCount).toBe(2);
   });
 
-  it('连续 4 分达到阈值后可升为 known', async () => {
+  it('正式到期时独立答对累计满三次升为 known', async () => {
     const maturedWord = await Word.create({
       name: `matured_${createTestSuffix()}`,
       meaning: '连续 4 分达标',
@@ -73,7 +73,8 @@ describe('POST /review/:wordId/result', () => {
       status: 'review',
       interval: 30,
       easeFactor: 2.5,
-      dueDate: '2099-01-12',
+      dueDate: '2000-01-12',
+      masteryStreak: 2,
       reviewCount: 5,
       successCount: 2,
       perfectStreakCount: 2,
@@ -146,9 +147,62 @@ describe('POST /review/:wordId/result', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.data.status).toBe('known');
-    expect(res.body.data.interval).toBe(Math.ceil(20 * 2.6));
+    expect(res.body.data.interval).toBe(20);
     expect(res.body.data.successCount).toBe(7);
     expect(res.body.data.perfectStreakCount).toBe(0);
+  });
+
+  it('到期前连续练对只记成绩，到期使用提示保留进度，答错清零', async () => {
+    const where = { userId: fixture.userId, wordId: fixture.wordId };
+    const dueAt = new Date(Date.now() + 86400000);
+    await WordReview.update({ status: 'review', interval: 3, masteryStreak: 1, dueAt }, { where });
+    const submit = async (quality, assisted = false) =>
+      (
+        await request(fixture.app)
+          .post(`/review/${fixture.wordId}/result`)
+          .send({ quality, assisted })
+          .expect(200)
+      ).body.data;
+    for (let i = 1; i <= 3; i++) {
+      expect(await submit(4)).toMatchObject({
+        status: 'review',
+        masteryStreak: 1,
+        reviewCount: i,
+        successCount: i,
+        dueAt: dueAt.toISOString(),
+        interval: 3,
+      });
+    }
+    await WordReview.update({ dueAt: new Date(0) }, { where });
+    expect(await submit(3, true)).toMatchObject({ masteryStreak: 1, status: 'review' });
+    expect(await submit(1)).toMatchObject({ masteryStreak: 0, status: 'learning' });
+  });
+
+  it('新词经历学习台阶后，按到期时间完成三次独立回忆才晋级', async () => {
+    vi.useFakeTimers();
+    try {
+      const submit = async () =>
+        (
+          await request(fixture.app)
+            .post(`/review/${fixture.wordId}/result`)
+            .send({ quality: 3 })
+            .expect(200)
+        ).body.data;
+      let result = await submit();
+      expect(result).toMatchObject({ status: 'learning', masteryStreak: 0 });
+      for (const [status, masteryStreak] of [
+        ['review', 0],
+        ['review', 1],
+        ['review', 2],
+        ['known', 3],
+      ]) {
+        vi.setSystemTime(new Date(result.dueAt));
+        result = await submit();
+        expect(result).toMatchObject({ status, masteryStreak });
+      }
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('quality 超出范围返回 400', async () => {

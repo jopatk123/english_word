@@ -121,9 +121,10 @@ export const deleteExample = (id) => api.delete(`/examples/${id}`);
 const getUserTz = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 export const getReviewDue = (params = {}) =>
   api.get('/review/due', { params: { tz: getUserTz(), ...params } });
+export const getReviewCards = (wordIds) => api.post('/review/cards', { wordIds });
 export const getReviewStats = () => api.get('/review/stats', { params: { tz: getUserTz() } });
-export const submitReviewResult = (wordId, quality) =>
-  api.post(`/review/${wordId}/result`, { quality, tz: getUserTz() });
+export const submitReviewResult = (wordId, quality, assisted = false) =>
+  api.post(`/review/${wordId}/result`, { quality, assisted, tz: getUserTz() });
 export const getRootsProgress = () => api.get('/review/roots-progress');
 export const getQuizChoices = (wordId, count = 3) =>
   api.get(`/review/quiz-choices/${wordId}`, { params: { count } });

@@ -56,10 +56,12 @@ function evaluateSpellingAttempt(input, answer) {
 
 export function useSpellingMode({
   currentCard,
+  submitting = ref(false),
   sessionStats,
   handleAgain,
   handleHard,
   advanceCard,
+  onGraded,
   isReplay,
 }) {
   const { speak } = useSpeech();
@@ -68,8 +70,6 @@ export function useSpellingMode({
   const spellingCorrect = ref(false);
   const spellingHard = ref(false); // 接近正确（编辑距离小，但不完全相同）
   const spellingHintLevel = ref(0);
-  // 防止网络慢时用户重复提交
-  let _submitting = false;
 
   const spellingHint = computed(() => {
     if (!currentCard.value) return '输入单词...';
@@ -85,7 +85,7 @@ export function useSpellingMode({
   });
 
   const checkSpelling = async () => {
-    if (!currentCard.value || spellingAnswered.value || _submitting) return;
+    if (!currentCard.value || spellingAnswered.value || submitting.value) return;
 
     const normalizedInput = normalizeSpellingText(spellingInput.value);
     if (!normalizedInput) return;
@@ -102,15 +102,16 @@ export function useSpellingMode({
     speak(wordName);
 
     const qualityMap = { 1: 'again', 2: 'hard', 3: 'good', 4: 'easy' };
-    _submitting = true;
+    submitting.value = true;
     try {
       if (!isReplay?.value) {
-        await submitReviewResult(wordId, quality);
+        await submitReviewResult(wordId, quality, spellingHintLevel.value > 0);
       }
       sessionStats.value.total++;
       sessionStats.value[qualityMap[quality]]++;
       if (quality === 1) handleAgain(wordId);
       if (quality === 2) handleHard?.(wordId);
+      onGraded?.();
     } catch {
       ElMessage.error('提交结果失败，请重试');
       // 回滚到可重试状态
@@ -118,7 +119,7 @@ export function useSpellingMode({
       spellingCorrect.value = false;
       spellingHard.value = false;
     } finally {
-      _submitting = false;
+      submitting.value = false;
     }
   };
 
@@ -128,6 +129,7 @@ export function useSpellingMode({
   };
 
   const spellingNext = () => {
+    if (submitting.value || !spellingAnswered.value) return;
     spellingInput.value = '';
     spellingAnswered.value = false;
     spellingCorrect.value = false;

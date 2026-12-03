@@ -4,6 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   getNextReview,
+  planWordReview,
   addDays,
   todayStr,
   todayStart,
@@ -21,7 +22,6 @@ describe('srs.js 工具模块', () => {
       expect(r.interval).toBe(0);
       expect(r.status).toBe('learning');
       expect(r.easeFactor).toBeCloseTo(2.3);
-      expect(r.perfectStreakCount).toBe(0);
     });
 
     it('quality=1 easeFactor 不低于 1.3', () => {
@@ -66,7 +66,6 @@ describe('srs.js 工具模块', () => {
     it('quality=4 (easy): 老词大幅增加间隔', () => {
       const r = getNextReview(4, 10, 2.5);
       expect(r.interval).toBe(Math.ceil(10 * 2.5 * 1.3));
-      expect(r.perfectStreakCount).toBe(1);
     });
 
     it('review 阶段 interval 不超过 MAX_NON_KNOWN_INTERVAL', () => {
@@ -86,69 +85,82 @@ describe('srs.js 工具模块', () => {
     });
 
     it('known 阶段 interval 不超过 MAX_INTERVAL，且可以长于学习中上限', () => {
-      const r = getNextReview(4, 300, 2.5, 'known', 4, 4, 1);
+      const r = getNextReview(4, 300, 2.5, 'known');
       expect(r.status).toBe('known');
       expect(r.interval).toBe(MAX_INTERVAL);
       expect(r.interval).toBeGreaterThan(MAX_NON_KNOWN_INTERVAL);
     });
 
     it('升为 known 的那一次改用已掌握间隔上限', () => {
-      const r = getNextReview(4, 80, 2.5, 'review', 2, 2, 2);
+      const r = planWordReview(
+        {
+          status: 'review',
+          interval: 80,
+          easeFactor: 2.5,
+          dueDate: '2000-01-01',
+          masteryStreak: 2,
+          reviewCount: 4,
+        },
+        4
+      );
       expect(r.status).toBe('known');
       expect(r.interval).toBe(Math.min(Math.ceil(80 * 2.5 * 1.3), MAX_INTERVAL));
       expect(r.interval).toBeGreaterThan(MAX_NON_KNOWN_INTERVAL);
     });
 
     it('known 答 hard 退回 review 时改用学习中间隔上限', () => {
-      const r = getNextReview(2, 200, 2.5, 'known', 4, 4, 3);
+      const r = getNextReview(2, 200, 2.5, 'known');
       expect(r.status).toBe('review');
       expect(Math.ceil(200 * 1.2)).toBeGreaterThan(MAX_NON_KNOWN_INTERVAL);
       expect(r.interval).toBe(MAX_NON_KNOWN_INTERVAL);
     });
 
-    it('quality=4 连续第 3 次时 status=known', () => {
-      const r = getNextReview(4, 15, 2.5, 'review', 2, 2, 2);
-      expect(r.perfectStreakCount).toBe(3);
+    it('第三次到期独立答对，3 分也能晋级', () => {
+      const r = planWordReview(
+        {
+          status: 'review',
+          interval: 15,
+          easeFactor: 2.5,
+          dueDate: '2000-01-01',
+          masteryStreak: 2,
+          reviewCount: 4,
+        },
+        3
+      );
       expect(r.status).toBe('known');
     });
 
     it('known + quality=4 仍保持 known', () => {
-      const r = getNextReview(4, 15, 2.5, 'known', 2, 2, 0);
+      const r = getNextReview(4, 15, 2.5, 'known');
       expect(r.status).toBe('known');
-      expect(r.perfectStreakCount).toBe(1);
     });
 
     it('known + quality=3: 仍保持 known', () => {
-      const r = getNextReview(3, 15, 2.5, 'known', 2, 2, 3);
+      const r = getNextReview(3, 15, 2.5, 'known');
       expect(r.status).toBe('known');
       expect(r.interval).toBe(Math.ceil(15 * 2.5));
-      expect(r.perfectStreakCount).toBe(0);
     });
 
     it('known + quality=2: 回退到 review', () => {
-      const r = getNextReview(2, 15, 2.5, 'known', 2, 2, 3);
+      const r = getNextReview(2, 15, 2.5, 'known');
       expect(r.status).toBe('review');
       expect(r.interval).toBe(Math.ceil(15 * 1.2));
-      expect(r.perfectStreakCount).toBe(0);
     });
 
-    it('quality=3 会重置连续 4 分计数', () => {
-      const r = getNextReview(3, 21, 2.5, 'review', 2, 2, 2);
+    it('正式复习答对保持复习阶段', () => {
+      const r = getNextReview(3, 21, 2.5, 'review');
       expect(r.status).toBe('review');
-      expect(r.perfectStreakCount).toBe(0);
     });
 
-    it('quality=2(hard) 即使连续次数很高也不会直接升 known', () => {
-      const r = getNextReview(2, 30, 2.5, 'review', 10, 10, 2);
+    it('quality=2(hard) 不会直接升 known', () => {
+      const r = getNextReview(2, 30, 2.5, 'review');
       expect(r.interval).toBe(Math.ceil(30 * 1.2));
       expect(r.status).toBe('review');
-      expect(r.perfectStreakCount).toBe(0);
     });
 
-    it('quality=4 但连续次数不足 3 次时 status=review', () => {
-      const r = getNextReview(4, 2, 2.5, 'review', 0, 0, 1);
+    it('正式复习难度计算本身不会触发晋级', () => {
+      const r = getNextReview(4, 2, 2.5, 'review');
       expect(r.status).toBe('review');
-      expect(r.perfectStreakCount).toBe(2);
     });
 
     // 学习阶段测试
@@ -177,7 +189,6 @@ describe('srs.js 工具模块', () => {
       expect(r.interval).toBe(2);
       expect(r.delayMinutes).toBe(2 * 24 * 60);
       expect(r.status).toBe('review');
-      expect(r.perfectStreakCount).toBe(1);
     });
 
     it('new + quality=1: 保持 learning', () => {

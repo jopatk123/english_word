@@ -115,7 +115,7 @@ describe('GET /review/stats', () => {
     expect(res.body.data.knownReviewCount).toBe(2);
   });
 
-  it('今日稍后到期的短间隔单词不会提前计入 todayDue，但补足规则会抬升 due 总量', async () => {
+  it('今日稍后到期的短间隔单词不会提前计入待复习', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-04-09T11:00:00Z'));
 
@@ -151,8 +151,11 @@ describe('GET /review/stats', () => {
       expect(res.status).toBe(200);
       // todayDue 仍按精确时间判断，未到点不计入
       expect(res.body.data.todayDue).toBe(0);
-      // 补足规则：learning=1，ceil(1/3)=1，故 due 抬升到 1
-      expect(res.body.data.due).toBe(1);
+      expect(res.body.data.due).toBe(0);
+      expect((await request(isolatedApp).get('/review/due')).body.data).toHaveLength(0);
+      expect((await request(isolatedApp).get('/review/due?scope=practice')).body.data).toHaveLength(
+        1
+      );
     } finally {
       vi.useRealTimers();
     }
